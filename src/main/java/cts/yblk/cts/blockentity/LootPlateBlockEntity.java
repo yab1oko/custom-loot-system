@@ -178,7 +178,12 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
         randomEnchant[slot] = randomEnchants && SpawnChance.canRandomEnchant(stack);
         chances[slot] = SpawnChance.clamp(chance);
         stack.setCount(1);
+        boolean firstChoice = TagSlipItem.isSlip(stack) && !hasTemplateItems();
         TagSlipItem.apply(stack, tag, pick);
+        if (firstChoice && TagSlipItem.canRoll(stack) && mode == Mode.ITEMS && displayedItem.isEmpty()) {
+            // Recover pre-4.2.1 plates which rolled while the tag editor was still blank.
+            armShared(0);
+        }
         template.setStackInSlot(slot, stack);
     }
 
@@ -228,7 +233,7 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
 
     private boolean hasTemplateItems() {
         for (int i = 0; i < template.getSlots(); i++) {
-            if (!template.getStackInSlot(i).isEmpty()) {
+            if (TagSlipItem.canRoll(template.getStackInSlot(i))) {
                 return true;
             }
         }
@@ -501,12 +506,12 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
         int slot;
         if (independentChances) {
             var hits = SpawnChance.pickIndependent(level.random, SLOT_COUNT,
-                    i -> !template.getStackInSlot(i).isEmpty(), i -> chances[i]);
+                    i -> TagSlipItem.canRoll(template.getStackInSlot(i)), i -> chances[i]);
             if (hits.isEmpty()) return ItemStack.EMPTY;
             slot = hits.get(0);
         } else {
             slot = SpawnChance.pickWeighted(level.random, SLOT_COUNT,
-                    i -> !template.getStackInSlot(i).isEmpty(), i -> chances[i]);
+                    i -> TagSlipItem.canRoll(template.getStackInSlot(i)), i -> chances[i]);
         }
         if (slot < 0) {
             return ItemStack.EMPTY;
@@ -616,7 +621,7 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
             if (entry.hasUUID("Id") && !item.isEmpty()) previews.put(entry.getUUID("Id"), item);
         }
         if (tag.contains("Template")) {
-            template.deserializeNBT(tag.getCompound("Template"));
+            FixedInventory.load(template, tag.getCompound("Template"));
         }
         SpawnChance.load(tag, chances);
         SpawnChance.loadCounts(tag, countMin, countMax, template);

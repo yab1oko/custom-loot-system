@@ -71,7 +71,7 @@ public class LootPlateRenderer implements BlockEntityRenderer<LootPlateBlockEnti
             // Measure the actual display transform, including custom item renderers and attachments.
             Bounds bounds = new Bounds();
             Runnable measure = () -> itemRenderer.renderStatic(stack, context, packedLight, packedOverlay,
-                    new PoseStack(), type -> bounds, plate.getLevel(), seed);
+                    new PoseStack(), type -> new MeasuringConsumer(bounds), plate.getLevel(), seed);
             if ("tacz".equals(BuiltInRegistries.ITEM.getKey(stack.getItem()).getNamespace())) {
                 TaczDisplay.measure(measure);
             } else {
@@ -157,7 +157,7 @@ public class LootPlateRenderer implements BlockEntityRenderer<LootPlateBlockEnti
         }
     }
 
-    private static final class Bounds implements VertexConsumer {
+    private static final class Bounds {
         double minX = Double.POSITIVE_INFINITY, minY = minX, minZ = minX;
         double maxX = Double.NEGATIVE_INFINITY, maxY = maxX, maxZ = maxX;
 
@@ -165,13 +165,20 @@ public class LootPlateRenderer implements BlockEntityRenderer<LootPlateBlockEnti
             return minX <= maxX && Double.isFinite(maxX - minX + maxY - minY + maxZ - minZ);
         }
 
-        @Override public VertexConsumer vertex(double x, double y, double z) {
+        void include(double x, double y, double z) {
             minX = Math.min(minX, x);
             minY = Math.min(minY, y);
             minZ = Math.min(minZ, z);
             maxX = Math.max(maxX, x);
             maxY = Math.max(maxY, y);
             maxZ = Math.max(maxZ, z);
+        }
+    }
+
+    // Foil and base passes must have distinct consumer identities, even for measurement.
+    private record MeasuringConsumer(Bounds bounds) implements VertexConsumer {
+        @Override public VertexConsumer vertex(double x, double y, double z) {
+            bounds.include(x,y,z);
             return this;
         }
 

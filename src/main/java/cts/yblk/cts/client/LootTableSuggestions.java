@@ -17,7 +17,7 @@ import java.util.function.Supplier;
 public class LootTableSuggestions {
     private static final int ROW = 12;
     private static final int VISIBLE = 8;
-    private static final int FILL = 0xD0000000;
+    private static final int FILL = 0xFF101018;
     private static final int SELECTED = 0xFFFFFF00;
     private static final int PLAIN = 0xFFAAAAAA;
 
@@ -181,6 +181,7 @@ public class LootTableSuggestions {
         }
         Font font = Minecraft.getInstance().font;
         graphics.pose().pushPose();
+        graphics.flush();
         graphics.pose().translate(0, 0, 400);
         int rows = Math.min(matches.size() - offset, VISIBLE);
         for (int row = 0; row < rows; row++) {

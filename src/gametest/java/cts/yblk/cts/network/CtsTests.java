@@ -267,4 +267,46 @@ public class CtsTests {
         test.assertTrue(library.delete(entry.id()) && !library.failed(), "failed library delete");
         test.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void tagFirstRoll(GameTestHelper test) {
+        test.setBlock(POS.below(), Blocks.STONE);
+        test.setBlock(POS, ModBlocks.LOOT_PLATE.get());
+        var plate = (LootPlateBlockEntity) test.getBlockEntity(POS);
+        plate.applySettings(LootPlateBlockEntity.Mode.ITEMS, "", 0, false);
+        plate.placeTemplate(0,new ItemStack(cts.yblk.cts.registry.ModItems.TAG_SLIP.get()));
+        test.assertTrue(!plate.isConfigured(),"blank slip consumed a roll");
+        plate.setEntry(0,2,2,100,false,false,"#minecraft:planks","minecraft:oak_planks");
+        test.assertTrue(plate.getDisplayedItem().is(Items.OAK_PLANKS) && plate.getDisplayedItem().getCount()==2,"first tag roll failed");
+        plate.load(plate.saveWithoutMetadata());
+        test.assertTrue(plate.getDisplayedItem().is(Items.OAK_PLANKS),"tag lost after reload");
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void tagFilter(GameTestHelper test) {
+        var slip = new ItemStack(cts.yblk.cts.registry.ModItems.TAG_SLIP.get());
+        cts.yblk.cts.item.TagSlipItem.apply(slip,"planks","");
+        test.assertTrue(!cts.yblk.cts.item.TagSlipItem.canRoll(slip),"empty filter ignored");
+        cts.yblk.cts.item.TagSlipItem.apply(slip,"planks","*");
+        test.assertTrue(cts.yblk.cts.item.TagSlipItem.canRoll(slip),"all members missing");
+        cts.yblk.cts.item.TagSlipItem.apply(slip,"","*");
+        test.assertTrue(!cts.yblk.cts.item.TagSlipItem.canRoll(slip),"cleared tag survived");
+        test.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void fixedSlots(GameTestHelper test) {
+        test.setBlock(POS, ModBlocks.CHEST.get());
+        var chest = (CanStashBlockEntity) test.getBlockEntity(POS);
+        chest.placeTemplate(0, new ItemStack(cts.yblk.cts.registry.ModItems.TAG_SLIP.get()));
+        test.assertTrue(!chest.isConfigured(), "empty tag started stash");
+        chest.placeTemplate(0, new ItemStack(Items.APPLE));
+        var saved = chest.saveWithoutMetadata();
+        saved.getCompound("Template").putInt("Size", -1);
+        chest.load(saved);
+        test.assertTrue(chest.getTemplate().getSlots() == CanStashBlockEntity.SLOT_COUNT
+                && chest.getTemplate().getStackInSlot(0).is(Items.APPLE), "broken template migration");
+        test.succeed();
+    }
 }

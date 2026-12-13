@@ -5,7 +5,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import cts.yblk.cts.blockentity.EntityPlateBlockEntity;
@@ -17,7 +16,7 @@ import cts.yblk.cts.menu.EntityPlateMenu;
 import cts.yblk.cts.network.ModNetwork;
 import cts.yblk.cts.network.UpdateEntityPlatePacket;
 
-public class EntityPlateScreen extends AbstractContainerScreen<EntityPlateMenu> {
+public class EntityPlateScreen extends FittedContainerScreen<EntityPlateMenu> {
     private final EditBox[] idBoxes = new EditBox[EntityPlateBlockEntity.ID_COUNT];
     private final EditBox[] chanceBoxes = new EditBox[EntityPlateBlockEntity.ID_COUNT];
     private final LootTableSuggestions[] idSuggestions = new LootTableSuggestions[EntityPlateBlockEntity.ID_COUNT];
@@ -99,23 +98,23 @@ public class EntityPlateScreen extends AbstractContainerScreen<EntityPlateMenu> 
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    protected boolean contentClicked(double mouseX, double mouseY, int button) {
         for (LootTableSuggestions suggestions : idSuggestions) {
             if (suggestions != null && suggestions.mouseClicked(mouseX, mouseY, button)) {
                 return true;
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.contentClicked(mouseX, mouseY, button);
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+    protected boolean contentScrolled(double mouseX, double mouseY, double delta) {
         for (LootTableSuggestions suggestions : idSuggestions) {
             if (suggestions != null && suggestions.mouseScrolled(mouseX, mouseY, delta)) {
                 return true;
             }
         }
-        return super.mouseScrolled(mouseX, mouseY, delta);
+        return super.contentScrolled(mouseX, mouseY, delta);
     }
 
     @Override
@@ -187,9 +186,8 @@ public class EntityPlateScreen extends AbstractContainerScreen<EntityPlateMenu> 
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics);
-        super.render(graphics, mouseX, mouseY, partialTick);
+    protected void renderContent(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.renderContent(graphics, mouseX, mouseY, partialTick);
         for (LootTableSuggestions suggestions : idSuggestions) {
             if (suggestions != null) {
                 suggestions.render(graphics, mouseX, mouseY);

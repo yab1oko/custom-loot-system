@@ -3,12 +3,11 @@ package cts.yblk.cts.client;
 import cts.yblk.cts.menu.StashLayout;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import cts.yblk.cts.menu.CanStashMenu;
 
-public class CanStashScreen extends AbstractContainerScreen<CanStashMenu> {
+public class CanStashScreen extends FittedContainerScreen<CanStashMenu> {
     public CanStashScreen(CanStashMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
         this.imageHeight = menu.layout.height;
@@ -47,9 +46,8 @@ public class CanStashScreen extends AbstractContainerScreen<CanStashMenu> {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics);
-        super.render(graphics, mouseX, mouseY, partialTick);
+    protected void renderContent(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.renderContent(graphics, mouseX, mouseY, partialTick);
         renderTooltip(graphics, mouseX, mouseY);
     }
 }

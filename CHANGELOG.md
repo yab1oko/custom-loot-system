@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.2.1-HOTFIX — Minecraft 1.20.1 Forge
+
+- Fixed a crash when rendering items with an enchantment glint on Loot Plates. This could happen immediately after placing a Tag Slip.
+- Blank Tag Slips no longer start a refill timer on plates or in stashes. Deselecting every item in a tag now keeps the selection empty when you reopen the editor.
+- The Loot Table Editor, Loot Plate, Entity Plate, stash and stash settings screens now scale to fit the window. Slot clicks stay aligned with the scaled interface.
+- Tag suggestions open when you click the field, keeping other controls visible when the editor opens.
+- Added a check for invalid inventory sizes when loading saved plates and stashes.
+
 ## 4.2 — Minecraft 1.20.1 Forge
 
 **Multiplayer** — Update the server and all clients together. Replace any earlier build labeled 4.2 before joining.

@@ -49,6 +49,11 @@ public class TagSlipItem extends Item {
             return;
         }
         String cleaned = sanitize(raw);
+        if (cleaned.isEmpty() && raw != null && raw.isBlank()) {
+            stack.removeTagKey(TAG);
+            stack.removeTagKey(PICK);
+            return;
+        }
         if (!cleaned.isEmpty()) {
             stack.getOrCreateTag().putString(TAG, cleaned);
         }
@@ -128,7 +133,10 @@ public class TagSlipItem extends Item {
     }
 
     public static List<Item> selected(ItemStack stack) {
-        List<Item> found = members(read(stack));
+        String id = sanitize(read(stack));
+        if (id.isEmpty()) return new ArrayList<>();
+        List<Item> found = members(id);
+        found.removeIf(item -> item == Items.AIR || item == ModItems.TAG_SLIP.get());
         if (!filters(stack)) {
             return found;
         }
@@ -138,6 +146,10 @@ public class TagSlipItem extends Item {
             return key == null || !allow.contains(key.toString());
         });
         return found;
+    }
+
+    public static boolean canRoll(ItemStack stack) {
+        return !stack.isEmpty() && (!isSlip(stack) || !selected(stack).isEmpty());
     }
 
     public static ItemStack resolve(ItemStack template, RandomSource random) {

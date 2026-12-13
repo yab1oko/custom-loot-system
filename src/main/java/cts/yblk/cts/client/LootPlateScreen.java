@@ -5,7 +5,6 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
@@ -27,7 +26,7 @@ import cts.yblk.cts.network.RequestLootTablesPacket;
 import cts.yblk.cts.network.UpdateItemEntryPacket;
 import cts.yblk.cts.network.UpdateLootPlatePacket;
 
-public class LootPlateScreen extends AbstractContainerScreen<LootPlateMenu> {
+public class LootPlateScreen extends FittedContainerScreen<LootPlateMenu> {
     private static final ResourceLocation TEXTURE = new ResourceLocation("textures/gui/container/generic_54.png");
     private static final int SETTINGS = LootPlateMenu.SETTINGS_PIXELS;
 
@@ -212,9 +211,8 @@ public class LootPlateScreen extends AbstractContainerScreen<LootPlateMenu> {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics);
-        super.render(graphics, mouseX, mouseY, partialTick);
+    protected void renderContent(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.renderContent(graphics, mouseX, mouseY, partialTick);
         if (isItemMode()) {
             ItemEntryEditor.drawEntries(graphics, this.font, leftPos, topPos, menu.slots, LootPlateBlockEntity.SLOT_COUNT,
                     menu.getPlate()::getChance, menu.getPlate()::getCountMin, menu.getPlate()::getCountMax,
@@ -262,7 +260,7 @@ public class LootPlateScreen extends AbstractContainerScreen<LootPlateMenu> {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    protected boolean contentClicked(double mouseX, double mouseY, int button) {
         if (editor.isOpen()) {
             if (editor.mouseClicked(mouseX, mouseY, button)) {
                 return true;
@@ -278,34 +276,34 @@ public class LootPlateScreen extends AbstractContainerScreen<LootPlateMenu> {
             openEditor(slot.index);
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.contentClicked(mouseX, mouseY, button);
     }
 
     @Override
-    public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
+    protected boolean contentScrolled(double mouseX, double mouseY, double delta) {
         if (editor.isOpen() && editor.mouseScrolled(mouseX, mouseY, delta)) {
             return true;
         }
         if (!isItemMode() && lootSuggestions.mouseScrolled(mouseX, mouseY, delta)) {
             return true;
         }
-        return super.mouseScrolled(mouseX, mouseY, delta);
+        return super.contentScrolled(mouseX, mouseY, delta);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+    protected boolean contentDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
         if (editor.isOpen() && editor.mouseDragged(mouseX, mouseY, button, dragX, dragY)) {
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.contentDragged(mouseX, mouseY, button, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    protected boolean contentReleased(double mouseX, double mouseY, int button) {
         if (editor.isOpen() && editor.mouseReleased(mouseX, mouseY, button)) {
             return true;
         }
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.contentReleased(mouseX, mouseY, button);
     }
 
     private void openEditor(int slot) {

@@ -959,9 +959,9 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
             return;
         }
         List<Integer> chosen = independentChances
-                ? SpawnChance.pickIndependent(level.random, SLOT_COUNT, i -> !template.getStackInSlot(i).isEmpty(),
+                ? SpawnChance.pickIndependent(level.random, SLOT_COUNT, i -> TagSlipItem.canRoll(template.getStackInSlot(i)),
                         i -> TagSlipItem.isSlip(template.getStackInSlot(i)) ? 100 : chances[i])
-                : SpawnChance.pickGroup(level.random, SLOT_COUNT, i -> !template.getStackInSlot(i).isEmpty(), i -> chances[i]);
+                : SpawnChance.pickGroup(level.random, SLOT_COUNT, i -> TagSlipItem.canRoll(template.getStackInSlot(i)), i -> chances[i]);
         if (chosen.isEmpty()) {
             return;
         }
@@ -1096,7 +1096,10 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     private boolean hasTemplateItems() {
-        return !isEmpty(template);
+        for (int i = 0; i < template.getSlots(); i++) {
+            if (TagSlipItem.canRoll(template.getStackInSlot(i))) return true;
+        }
+        return false;
     }
 
     private static boolean isEmpty(ItemStackHandler handler) {
@@ -1197,7 +1200,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
                 : tag.contains("Contents") && getBlockState().hasProperty(CanStashBlock.LOOTED)
                 && getBlockState().getValue(CanStashBlock.LOOTED);
         if (tag.contains("Template")) {
-            template.deserializeNBT(tag.getCompound("Template"));
+            FixedInventory.load(template, tag.getCompound("Template"));
         }
         SpawnChance.load(tag, chances);
         SpawnChance.loadCounts(tag, countMin, countMax, template);
@@ -1205,7 +1208,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         SpawnChance.loadFlags(tag, "RandomEnchant", randomEnchant);
         if (tag.contains("Contents")) {
             filling = true;
-            contents.deserializeNBT(tag.getCompound("Contents"));
+            FixedInventory.load(contents, tag.getCompound("Contents"));
             lastEmpty = isEmpty(contents);
             filling = false;
         }
@@ -1243,7 +1246,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
                 PlayerStock stock = playerStock(playerTag.getUUID("Id"));
                 if (playerTag.contains("Contents")) {
                     filling = true;
-                    stock.contents.deserializeNBT(playerTag.getCompound("Contents"));
+                    FixedInventory.load(stock.contents, playerTag.getCompound("Contents"));
                     filling = false;
                 }
                 stock.cooldownTicks = playerTag.getInt("Cooldown");
@@ -1253,7 +1256,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
             }
         }
         if (tag.contains("Tools")) {
-            tools.deserializeNBT(tag.getCompound("Tools"));
+            FixedInventory.load(tools, tag.getCompound("Tools"));
         }
         cooldownTicks = tag.getInt("Cooldown");
         refillAt = tag.getLong("RefillAt");

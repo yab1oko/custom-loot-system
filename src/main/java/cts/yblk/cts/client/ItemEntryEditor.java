@@ -121,7 +121,7 @@ public class ItemEntryEditor {
             tagSuggestions = new LootTableSuggestions(() -> 0, TagIndex::ids);
             tagSuggestions.attach(tagBox);
             savedTag = TagSlipItem.sanitize(tag);
-            savedAll = pick == null || pick.isBlank() || TagSlipItem.ALL.equals(pick);
+            savedAll = pick == null || TagSlipItem.ALL.equals(pick);
             savedPick.clear();
             if (!savedAll) {
                 for (String part : pick.split(",")) {
@@ -135,8 +135,7 @@ public class ItemEntryEditor {
             pickItems.clear();
             picked.clear();
             pickScroll = 0;
-            tagBox.setFocused(true);
-            tagSuggestions.reveal();
+            tagBox.setFocused(false);
             row += 32;
         } else {
             tagBox = null;
@@ -489,7 +488,7 @@ public class ItemEntryEditor {
             pickLeft = left - 4 - need;
         } else {
             int room = Math.max(gapRight, gapLeft);
-            pickCols = Math.max(4, (room - 8) / PICK_SLOT);
+            pickCols = Math.max(1, (room - 8) / PICK_SLOT);
             need = 8 + pickCols * PICK_SLOT;
             if (gapRight >= gapLeft) {
                 pickLeft = left + WIDTH + 4;
