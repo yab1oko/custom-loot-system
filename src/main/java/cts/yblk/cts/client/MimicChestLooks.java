@@ -33,7 +33,19 @@ public final class MimicChestLooks {
     private static final Map<Class<?>, Method> GET_MATERIAL = new ConcurrentHashMap<>();
     private static final Map<Class<?>, Field[]> FIELD_CACHE = new ConcurrentHashMap<>();
     private static final Map<ResourceLocation, ResourceLocation> TEXTURE_CACHE = new ConcurrentHashMap<>();
-    private static final Map<BlockPos, CachedFake> FAKE_CACHE = new ConcurrentHashMap<>();
+    private static final Map<BlockPos, CachedFake> FAKE_CACHE = new java.util.LinkedHashMap<>(256, 0.75F, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<BlockPos, CachedFake> eldest) {
+            return size() > 256;
+        }
+    };
+    private static final java.util.Set<Class<?>> REPORTED = new java.util.HashSet<>();
+
+    static void clearCaches() {
+        FAKE_CACHE.clear();
+        TEXTURE_CACHE.clear();
+        REPORTED.clear();
+    }
     private static final ResourceLocation NO_TEXTURE = new ResourceLocation("cts", "no_texture");
 
     private MimicChestLooks() {
@@ -52,8 +64,10 @@ public final class MimicChestLooks {
                 try {
                     renderer.render(fake, partialTick, poseStack, buffer, light, overlay);
                     return true;
-                } catch (Throwable ignored) {
-                    // Fall through to material / texture paths.
+                } catch (RuntimeException | LinkageError error) {
+                    if (REPORTED.add(renderer.getClass())) {
+                        cts.yblk.cts.Cts.LOGGER.warn("Using fallback renderer for {}", mimic, error);
+                    }
                 }
             }
 
@@ -83,7 +97,7 @@ public final class MimicChestLooks {
     @Nullable
     private static BlockEntity cachedFake(BlockState mimic, BlockPos pos) {
         CachedFake cached = FAKE_CACHE.get(pos);
-        if (cached != null && cached.mimic.equals(mimic)) {
+        if (cached != null && cached.entity.getLevel() == Minecraft.getInstance().level && cached.mimic.equals(mimic)) {
             return cached.entity;
         }
         BlockEntity created = createFake(mimic, pos);
@@ -92,9 +106,6 @@ public final class MimicChestLooks {
             return null;
         }
         FAKE_CACHE.put(pos.immutable(), new CachedFake(mimic, created));
-        if (FAKE_CACHE.size() > 256) {
-            FAKE_CACHE.clear();
-        }
         return created;
     }
 
@@ -105,7 +116,7 @@ public final class MimicChestLooks {
         }
         try {
             return entityBlock.newBlockEntity(pos, mimic);
-        } catch (Throwable ignored) {
+        } catch (Exception | LinkageError ignored) {
             return null;
         }
     }
@@ -131,7 +142,7 @@ public final class MimicChestLooks {
                 setFloat(controller, "oOpenness", clamped);
                 setBoolean(controller, "shouldBeOpen", clamped > 0.001F);
                 return;
-            } catch (Throwable ignored) {
+            } catch (Exception | LinkageError ignored) {
             }
         }
         if (be instanceof LidBlockEntity) {
@@ -176,7 +187,7 @@ public final class MimicChestLooks {
         try {
             Object material = method.invoke(target, fake, ChestType.SINGLE);
             return material instanceof Material mat ? mat : null;
-        } catch (Throwable ignored) {
+        } catch (Exception | LinkageError ignored) {
             return null;
         }
     }
@@ -209,7 +220,7 @@ public final class MimicChestLooks {
                 if (material.sprite() != null && !isMissingSprite(material)) {
                     return material;
                 }
-            } catch (Throwable ignored) {
+            } catch (Exception | LinkageError ignored) {
             }
         }
         return null;

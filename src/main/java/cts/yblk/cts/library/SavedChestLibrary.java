@@ -29,6 +29,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -36,12 +38,22 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Per-world library of saved CTS stash configurations (props and converted containers).
+ * Shared library of saved CTS stash configurations (props and converted containers).
  */
 @Mod.EventBusSubscriber(modid = Cts.MODID)
 public final class SavedChestLibrary extends SavedData {
     private static final String DATA_NAME = Cts.MODID + "_saved_chests";
     private static SavedChestLibrary live;
+    private boolean readFailed;
+    private boolean writeFailed;
+
+    public boolean readFailed() {
+        return readFailed;
+    }
+
+    public boolean failed() {
+        return readFailed || writeFailed;
+    }
 
     private final List<Entry> entries = new ArrayList<>();
 
@@ -54,7 +66,7 @@ public final class SavedChestLibrary extends SavedData {
             return live;
         }
         live = readFile();
-        if (live.entries.isEmpty()) {
+        if (!live.readFailed && Files.notExists(file()) && live.entries.isEmpty()) {
             DimensionDataStorage storage = level.getServer().overworld().getDataStorage();
             SavedChestLibrary legacy = storage.get(SavedChestLibrary::load, DATA_NAME);
             if (legacy != null && !legacy.entries.isEmpty()) {
@@ -68,7 +80,7 @@ public final class SavedChestLibrary extends SavedData {
     @SubscribeEvent
     public static void onServerStop(ServerStoppingEvent event) {
         if (live != null) {
-            live.writeFile();
+            if (live.writeFailed && !live.readFailed) live.writeFile();
             live = null;
         }
     }
@@ -79,25 +91,48 @@ public final class SavedChestLibrary extends SavedData {
 
     private static SavedChestLibrary readFile() {
         Path path = file();
-        if (Files.isRegularFile(path)) {
-            try (InputStream in = Files.newInputStream(path)) {
-                CompoundTag tag = NbtIo.readCompressed(in);
-                if (tag != null) {
-                    return load(tag);
-                }
-            } catch (IOException ignored) {
-                // Fall through to an empty library. The previous file is left in place.
+        if (Files.notExists(path)) return new SavedChestLibrary();
+        try (InputStream in = Files.newInputStream(path)) {
+            CompoundTag tag = NbtIo.readCompressed(in);
+            if (!tag.contains("Entries", Tag.TAG_LIST)
+                    || (!((ListTag) tag.get("Entries")).isEmpty() && tag.getList("Entries", Tag.TAG_COMPOUND).isEmpty())) {
+                throw new IOException("Invalid CTS library entries");
             }
+            return load(tag);
+        } catch (IOException | RuntimeException error) {
+            Cts.LOGGER.error("Cannot read {}. Refusing to overwrite the library", path, error);
+            SavedChestLibrary blocked = new SavedChestLibrary();
+            blocked.readFailed = true;
+            return blocked;
         }
-        return new SavedChestLibrary();
+    }
+
+    private static void replace(Path from, Path to) throws IOException {
+        try {
+            Files.move(from, to, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException ignored) {
+            Files.move(from, to, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     private void writeFile() {
+        if (readFailed) return;
+        Path target = file();
+        Path temp = target.resolveSibling("chest_library.nbt.tmp");
+        Path backup = target.resolveSibling("chest_library.nbt.bak");
         try {
-            Files.createDirectories(file().getParent());
-            NbtIo.writeCompressed(save(new CompoundTag()), file().toFile());
-        } catch (IOException ignored) {
-            // The in-memory list stays; the next save retries.
+            Files.createDirectories(target.getParent());
+            NbtIo.writeCompressed(save(new CompoundTag()), temp.toFile());
+            if (Files.isRegularFile(target)) {
+                Path pending = target.resolveSibling("chest_library.nbt.bak.tmp");
+                Files.copy(target, pending, StandardCopyOption.REPLACE_EXISTING);
+                replace(pending, backup);
+            }
+            replace(temp, target);
+            writeFailed = false;
+        } catch (IOException | RuntimeException error) {
+            writeFailed = true;
+            Cts.LOGGER.error("Failed to save CTS library to {}", target, error);
         }
     }
 
@@ -168,6 +203,7 @@ public final class SavedChestLibrary extends SavedData {
             stack.addTagElement("BlockStateTag", entry.stateTag.copy());
         }
         CompoundTag tag = entry.stash.copy();
+        if (!tag.contains("IndependentChances")) tag.putBoolean("IndependentChances", false);
         if (block == ModBlocks.CONVERTED_CONTAINER.get() && !tag.contains("Mimic") && !entry.mimic.isEmpty()) {
             tag.put("Mimic", entry.mimic.copy());
         }
@@ -259,8 +295,13 @@ public final class SavedChestLibrary extends SavedData {
             return tag;
         }
 
-        public CompoundTag writeSync() {
-            return write();
+        public CompoundTag writeSync(boolean detail) {
+            if (detail) return write();
+            CompoundTag summary = new CompoundTag();
+            summary.putString("Mode", stash.getString("Mode"));
+            summary.putString("LootTable", stash.getString("LootTable"));
+            summary.putBoolean("Summary", true);
+            return new Entry(id, name, blockId, mimic, summary, new CompoundTag()).write();
         }
 
         public static Entry read(CompoundTag tag) {

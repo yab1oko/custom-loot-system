@@ -65,6 +65,21 @@ public final class SpawnChance {
         return -1;
     }
 
+    /** Old maps use relative weights. New containers roll each entry independently. */
+    public static List<Integer> pickIndependent(RandomSource random, int size, IntPredicate active, IntUnaryOperator chance) {
+        List<Integer> chosen = new ArrayList<>();
+        for (int i = 0; i < size; i++) {
+            if (active.test(i) && roll(random, chance.applyAsInt(i))) {
+                chosen.add(i);
+            }
+        }
+        // Avoid always discarding the last templates when the GUI has fewer slots.
+        for (int i = chosen.size(); i > 1; i--) {
+            java.util.Collections.swap(chosen, i - 1, random.nextInt(i));
+        }
+        return chosen;
+    }
+
     public static List<Integer> pickGroup(RandomSource random, int size, IntPredicate active, IntUnaryOperator weight) {
         int total = 0;
         for (int i = 0; i < size; i++) {
@@ -110,7 +125,7 @@ public final class SpawnChance {
                 }
             }
         } else {
-            copy.setCount(rollCount(random, min, max));
+            copy.setCount(Math.min(copy.getMaxStackSize(), rollCount(random, min, max)));
         }
         if (randomEnchant) {
             applyRandomEnchantment(copy, random);

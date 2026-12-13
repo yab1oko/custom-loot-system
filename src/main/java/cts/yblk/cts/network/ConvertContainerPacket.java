@@ -30,8 +30,10 @@ import java.util.function.Supplier;
 public class ConvertContainerPacket {
     private final BlockPos pos;
     private final boolean revert;
+    private final boolean originalGui;
 
-    public ConvertContainerPacket(BlockPos pos, boolean revert) {
+    public ConvertContainerPacket(BlockPos pos, boolean revert, boolean originalGui) {
+        this.originalGui = originalGui;
         this.pos = pos;
         this.revert = revert;
     }
@@ -39,10 +41,11 @@ public class ConvertContainerPacket {
     public static void encode(ConvertContainerPacket packet, FriendlyByteBuf buf) {
         buf.writeBlockPos(packet.pos);
         buf.writeBoolean(packet.revert);
+        buf.writeBoolean(packet.originalGui);
     }
 
     public static ConvertContainerPacket decode(FriendlyByteBuf buf) {
-        return new ConvertContainerPacket(buf.readBlockPos(), buf.readBoolean());
+        return new ConvertContainerPacket(buf.readBlockPos(), buf.readBoolean(), buf.readBoolean());
     }
 
     public static void handle(ConvertContainerPacket packet, Supplier<NetworkEvent.Context> contextSupplier) {
@@ -60,44 +63,49 @@ public class ConvertContainerPacket {
             if (packet.revert) {
                 revert(level, packet.pos, state, player);
             } else {
-                convert(level, packet.pos, state, player);
+                convert(level, packet.pos, state, player, packet.originalGui);
             }
         });
         context.setPacketHandled(true);
     }
 
-    private static void convert(Level level, BlockPos pos, BlockState state, ServerPlayer player) {
+    static void convert(Level level, BlockPos pos, BlockState state, ServerPlayer player, boolean originalGui) {
         if (!ConversionWandItem.canConvert(level, pos, state)) {
             player.displayClientMessage(Component.translatable("gui.cts.convert_invalid"), true);
             return;
         }
         BlockEntity old = level.getBlockEntity(pos);
-        ResourceLocation lootTable = lootTableOf(old);
-        ItemStack[] preserved = lootTable == null ? snapshotItems(old) : null;
+        if (!(old instanceof Container container)) return;
+        CompoundTag original = old.saveWithoutMetadata().copy();
+        ResourceLocation lootTable = lootTableOf(old, original);
+        ItemStack[] preserved = lootTable == null ? snapshotItems(container) : null;
+
+        if (lootTable == null && preserved == null) {
+            player.displayClientMessage(Component.translatable("gui.cts.convert_overflow"), true);
+            return;
+        }
 
         Direction facing = ConvertedContainerBlock.facingFrom(state);
         BlockState converted = ModBlocks.CONVERTED_CONTAINER.get().defaultBlockState()
                 .setValue(CanStashBlock.FACING, facing)
                 .setValue(CanStashBlock.LOOTED, false);
-        level.setBlock(pos, converted, Block.UPDATE_ALL);
-        if (!(level.getBlockEntity(pos) instanceof ConvertedContainerBlockEntity entity)) {
+        // Detach the original inventory before vanilla onRemove can unpack or scatter loot.
+        level.removeBlockEntity(pos);
+        if (!level.setBlock(pos, converted, Block.UPDATE_ALL)
+                || !(level.getBlockEntity(pos) instanceof ConvertedContainerBlockEntity entity)) {
+            restore(level, pos, state, original);
+            player.displayClientMessage(Component.translatable("gui.cts.convert_invalid"), true);
             return;
         }
-        entity.setMimic(state);
+        entity.setMimic(state, originalGui, original);
 
         boolean openConfig = false;
         if (lootTable != null) {
             entity.applySettings(CanStashBlockEntity.Mode.LOOT_TABLE, lootTable.toString(),
                     entity.getRespawnSeconds(), entity.getSearchSeconds(), false);
-        } else if (preserved != null && hasAny(preserved)) {
+        } else if (preserved.length > 0) {
             entity.setMode(CanStashBlockEntity.Mode.ITEMS);
-            int limit = Math.min(preserved.length, CanStashBlockEntity.SLOT_COUNT);
-            for (int i = 0; i < limit; i++) {
-                ItemStack stack = preserved[i];
-                if (stack != null && !stack.isEmpty()) {
-                    entity.placeTemplate(i, stack);
-                }
-            }
+            entity.importTemplates(preserved);
             openConfig = true;
         }
 
@@ -107,46 +115,75 @@ public class ConvertContainerPacket {
         }
     }
 
-    private static void revert(Level level, BlockPos pos, BlockState state, ServerPlayer player) {
+    static void revert(Level level, BlockPos pos, BlockState state, ServerPlayer player) {
         if (!(level.getBlockEntity(pos) instanceof ConvertedContainerBlockEntity entity)) {
             player.displayClientMessage(Component.translatable("gui.cts.convert_invalid"), true);
             return;
         }
         BlockState mimic = entity.getMimic();
-        level.setBlock(pos, mimic, Block.UPDATE_ALL);
+        if (mimic.isAir() || !mimic.hasBlockEntity()) {
+            player.displayClientMessage(Component.translatable("gui.cts.convert_invalid"), true);
+            return;
+        }
+        CompoundTag prior = entity.saveWithoutMetadata().copy();
+        boolean restored;
+        try {
+            restored = restore(level, pos, mimic, entity.originalData());
+        } catch (RuntimeException error) {
+            cts.yblk.cts.Cts.LOGGER.error("Failed to restore {} at {}", mimic, pos, error);
+            restored = false;
+        }
+        if (!restored) {
+            if (!level.getBlockState(pos).equals(state)) {
+                level.removeBlockEntity(pos);
+                restore(level, pos, state, prior);
+            }
+            player.displayClientMessage(Component.translatable("gui.cts.convert_invalid"), true);
+            return;
+        }
         player.displayClientMessage(Component.translatable("gui.cts.convert_reverted"), true);
     }
 
-    private static ResourceLocation lootTableOf(BlockEntity entity) {
+    private static ResourceLocation lootTableOf(BlockEntity entity, CompoundTag tag) {
         if (!(entity instanceof RandomizableContainerBlockEntity)) {
             return null;
         }
-        CompoundTag tag = entity.saveWithoutMetadata();
         if (tag.contains("LootTable", Tag.TAG_STRING)) {
             return ResourceLocation.tryParse(tag.getString("LootTable"));
         }
         return null;
     }
 
-    private static ItemStack[] snapshotItems(BlockEntity entity) {
-        if (!(entity instanceof Container container)) {
-            return null;
+    private static boolean restore(Level level, BlockPos pos, BlockState state, CompoundTag data) {
+        if (!level.getBlockState(pos).equals(state) && !level.setBlock(pos, state, Block.UPDATE_CLIENTS)) return false;
+        if (data != null) {
+            BlockEntity restored = level.getBlockEntity(pos);
+            if (restored == null) return false;
+            restored.load(data);
+            restored.setChanged();
         }
-        int size = Math.min(container.getContainerSize(), CanStashBlockEntity.SLOT_COUNT);
-        ItemStack[] stacks = new ItemStack[size];
-        for (int i = 0; i < size; i++) {
-            ItemStack stack = container.getItem(i);
-            stacks[i] = stack.isEmpty() ? ItemStack.EMPTY : stack.copy();
-        }
-        return stacks;
+        level.sendBlockUpdated(pos, state, state, Block.UPDATE_ALL);
+        level.updateNeighborsAt(pos, state.getBlock());
+        level.updateNeighbourForOutputSignal(pos, state.getBlock());
+        return true;
     }
 
-    private static boolean hasAny(ItemStack[] stacks) {
-        for (ItemStack stack : stacks) {
-            if (stack != null && !stack.isEmpty()) {
-                return true;
+    private static ItemStack[] snapshotItems(Container container) {
+        int size = container.getContainerSize();
+        ItemStack[] stacks = new ItemStack[Math.min(size, CanStashBlockEntity.SLOT_COUNT)];
+        java.util.Arrays.fill(stacks, ItemStack.EMPTY);
+        int occupied = 0;
+        for (int i = 0; i < size; i++) {
+            ItemStack stack = container.getItem(i);
+            if (stack.isEmpty()) continue;
+            if (++occupied > stacks.length) return null;
+            int dest = i;
+            if (i >= stacks.length) {
+                dest = 0;
+                while (!stacks[dest].isEmpty()) dest++;
             }
+            stacks[dest] = stack.copy();
         }
-        return false;
+        return occupied == 0 ? new ItemStack[0] : stacks;
     }
 }

@@ -42,6 +42,7 @@ public class MetalOreBlockEntity extends BlockEntity implements MenuProvider {
 
     private int respawnSeconds = DEFAULT_RESPAWN_SECONDS;
     private int cooldownTicks;
+    private long readyAt;
 
     public MetalOreBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.METAL_ORE.get(), pos, state);
@@ -61,8 +62,13 @@ public class MetalOreBlockEntity extends BlockEntity implements MenuProvider {
 
     public void applySettings(int seconds) {
         this.respawnSeconds = Math.max(0, Math.min(MAX_RESPAWN_SECONDS, seconds));
+        if (respawnSeconds == 0) {
+            readyAt = 0;
+            cooldownTicks = 0;
+        }
         if (getBlockState().getValue(MetalOreBlock.BROKEN) && respawnSeconds > 0 && cooldownTicks <= 0) {
             cooldownTicks = respawnSeconds * 20;
+            readyAt = level == null ? 0 : level.getGameTime() + cooldownTicks;
         }
         setChanged();
         syncToClient();
@@ -97,6 +103,7 @@ public class MetalOreBlockEntity extends BlockEntity implements MenuProvider {
         level.setBlock(worldPosition, state.setValue(MetalOreBlock.BROKEN, true),
                 Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         cooldownTicks = respawnSeconds <= 0 ? 0 : respawnSeconds * 20;
+        readyAt = cooldownTicks > 0 ? level.getGameTime() + cooldownTicks : 0L;
         dropLoot(level, worldPosition, player);
         level.playSound(null, worldPosition, SoundEvents.STONE_BREAK, SoundSource.BLOCKS, 1.0F, 1.0F);
         setChanged();
@@ -153,6 +160,7 @@ public class MetalOreBlockEntity extends BlockEntity implements MenuProvider {
     public static void serverTick(Level level, BlockPos pos, BlockState state, MetalOreBlockEntity ore) {
         if (!state.getValue(MetalOreBlock.BROKEN)) {
             if (ore.cooldownTicks != 0) {
+                ore.readyAt = 0;
                 ore.cooldownTicks = 0;
                 ore.setChanged();
             }
@@ -162,14 +170,16 @@ public class MetalOreBlockEntity extends BlockEntity implements MenuProvider {
             return;
         }
         if (ore.cooldownTicks > 0) {
-            ore.cooldownTicks--;
-            if (ore.cooldownTicks % 20 == 0) {
+            if (ore.readyAt == 0) {
+                ore.readyAt = level.getGameTime() + ore.cooldownTicks;
                 ore.setChanged();
             }
+            ore.cooldownTicks = (int) Math.max(0, ore.readyAt - level.getGameTime());
         }
         if (ore.cooldownTicks <= 0) {
             level.setBlock(pos, state.setValue(MetalOreBlock.BROKEN, false),
                     Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            ore.readyAt = 0;
             ore.cooldownTicks = 0;
             level.playSound(null, pos, SoundEvents.STONE_PLACE, SoundSource.BLOCKS, 0.8F, 1.0F);
             ore.setChanged();
@@ -198,6 +208,7 @@ public class MetalOreBlockEntity extends BlockEntity implements MenuProvider {
         super.saveAdditional(tag);
         tag.putInt("RespawnSeconds", respawnSeconds);
         tag.putInt("Cooldown", cooldownTicks);
+        tag.putLong("ReadyAt", readyAt);
     }
 
     @Override
@@ -205,6 +216,7 @@ public class MetalOreBlockEntity extends BlockEntity implements MenuProvider {
         super.load(tag);
         respawnSeconds = tag.contains("RespawnSeconds") ? tag.getInt("RespawnSeconds") : DEFAULT_RESPAWN_SECONDS;
         cooldownTicks = tag.getInt("Cooldown");
+        readyAt = tag.getLong("ReadyAt");
     }
 
     @Override

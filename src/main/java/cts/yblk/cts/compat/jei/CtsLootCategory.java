@@ -64,7 +64,8 @@ final class CtsLootCategory implements IRecipeCategory<CtsLootRecipe> {
             builder.addSlot(RecipeIngredientRole.OUTPUT, col * SLOT, row * SLOT)
                     .addItemStack(recipe.stacks[slot])
                     .setStandardSlotBackground()
-                    .addTooltipCallback((view, tooltip) -> tooltip.add(Component.literal(chance + "%  " + (low == high ? low : low + "-" + high))));
+                    .addTooltipCallback((view, tooltip) -> tooltip.add((recipe.weights ? Component.translatable("gui.cts.weight", chance) : Component.literal(chance + "%"))
+                            .append("  " + (low == high ? low : low + "-" + high))));
         }
     }
 
@@ -85,7 +86,7 @@ final class CtsLootCategory implements IRecipeCategory<CtsLootRecipe> {
             int x = (slot % COLS) * SLOT + 1;
             int y = (slot / COLS) * SLOT + 1;
             ItemEntryEditor.drawBadge(graphics, font, x, y, recipe.chance[slot], recipe.min[slot], recipe.max[slot],
-                    recipe.stacks[slot].isDamageableItem(), recipe.damage[slot], recipe.enchant[slot]);
+                    recipe.stacks[slot].isDamageableItem(), recipe.damage[slot], recipe.enchant[slot], recipe.weights);
         }
     }
 }

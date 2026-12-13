@@ -57,6 +57,15 @@ public class ChestLibraryScreen extends Screen {
             confirmDelete = false;
         }
         refreshVisible();
+        requestDetail();
+        updateButtons();
+    }
+
+    private void requestDetail() {
+        var entry = selected();
+        if (entry != null && entry.stash().getBoolean("Summary")) {
+            ModNetwork.CHANNEL.sendToServer(new RequestChestLibraryPacket(selectedId));
+        }
     }
 
     @Override
@@ -142,9 +151,6 @@ public class ChestLibraryScreen extends Screen {
         } else if (confirmDelete) {
             confirmButton.setMessage(Component.translatable("gui.cts.confirm"));
         }
-        if (renaming) {
-            confirmButton = confirmButton;
-        }
     }
 
     @Override
@@ -164,6 +170,7 @@ public class ChestLibraryScreen extends Screen {
         int index = rowAt(mouseX, mouseY);
         if (index >= 0) {
             selectedId = visible.get(index).id();
+            requestDetail();
             renaming = false;
             confirmDelete = false;
             if (renameBox != null) {
@@ -259,20 +266,26 @@ public class ChestLibraryScreen extends Screen {
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
+    private SavedChestLibrary.Entry cachedEntry;
+    private ItemStackHandler cachedTemplate;
+
     private void drawDetail(GuiGraphics graphics, CtsTheme theme, SavedChestLibrary.Entry entry, int x, int y) {
         CompoundTag stash = entry.stash();
         boolean lootTable = "LOOT_TABLE".equals(stash.getString("Mode"));
         graphics.drawString(font, entry.name(), x, y, 0xFFFFFF, false);
+        if (stash.getBoolean("Summary")) return;
         if (lootTable) {
             String table = stash.getString("LootTable");
             graphics.drawString(font, Component.translatable("gui.cts.chest_library.table", table.isBlank() ? "-" : table),
                     x, y + 14, 0xFFFFFF, false);
             graphics.drawWordWrap(font, Component.translatable("gui.cts.chest_library.table_note"), x, y + 28, this.width - x - 24, theme.muted());
         } else {
-            ItemStackHandler template = new ItemStackHandler(CanStashBlockEntity.SLOT_COUNT);
-            if (stash.contains("Template")) {
-                template.deserializeNBT(stash.getCompound("Template"));
+            if (cachedEntry != entry) {
+                cachedEntry = entry;
+                cachedTemplate = new ItemStackHandler(CanStashBlockEntity.SLOT_COUNT);
+                if (stash.contains("Template")) cachedTemplate.deserializeNBT(stash.getCompound("Template"));
             }
+            ItemStackHandler template = cachedTemplate;
             int[] chances = stash.getIntArray("Chances");
             int[] min = stash.getIntArray("CountMin");
             int[] max = stash.getIntArray("CountMax");
@@ -291,7 +304,7 @@ public class ChestLibraryScreen extends Screen {
                         int low = slot < min.length ? min[slot] : stack.getCount();
                         int high = slot < max.length ? max[slot] : low;
                         ItemEntryEditor.drawBadge(graphics, font, sx + 1, sy + 1, chance, low, high,
-                                stack.isDamageableItem(), flag(damage, slot), flag(enchant, slot));
+                                stack.isDamageableItem(), flag(damage, slot), flag(enchant, slot), !stash.getBoolean("IndependentChances"));
                     }
                 }
             }

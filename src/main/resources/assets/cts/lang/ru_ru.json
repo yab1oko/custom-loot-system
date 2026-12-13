@@ -1,4 +1,6 @@
 {
+  "gui.cts.plate_auto": "Авто",
+  "gui.cts.plate_size_hint": "Размер предмета на пластине. Кнопки − и + меняют размер на 10% от автоматического. Нажмите на процент, чтобы вернуть авторазмер.",
   "itemGroup.cts": "Custom Loot System",
   "itemGroup.cts.props": "Реквизит",
   "itemGroup.cts.blocks": "Блоки",
@@ -342,6 +344,11 @@
   "gui.cts.refill.replace": "Обновлять всё",
   "gui.cts.refill.when_empty": "Когда пусто",
   "gui.cts.refill_now": "Обновить",
+  "gui.cts.convert_overflow": "Занято больше 27 слотов. Конвертация отменена.",
+  "gui.cts.library_io_error": "Ошибка библиотеки сундуков. Проверьте журнал сервера и копию .bak.",
+  "gui.cts.weight": "Вес %s",
+  "gui.cts.convert_original": "Интерфейс • Исходный",
+  "gui.cts.convert_standard": "Интерфейс • CTS (27 слотов)",
   "gui.cts.convert_keep_short": "Лут-таблица или предметы сохранятся.",
   "gui.cts.convert_table_wins": "Если есть оба — берётся таблица.",
   "gui.cts.convert_revert_short": "Настройки лута CTS пропадут.",

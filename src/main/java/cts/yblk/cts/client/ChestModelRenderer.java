@@ -7,7 +7,6 @@ import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.resources.model.Material;
 import net.minecraft.core.Direction;
@@ -31,17 +30,7 @@ public final class ChestModelRenderer {
         this.lock = root.getChild("lock");
     }
 
-    public void render(PoseStack poseStack, MultiBufferSource buffer, int light, int overlay, Direction facing) {
-        render(poseStack, buffer, light, overlay, facing, false, Sheets.CHEST_LOCATION);
-    }
-
-    public void render(PoseStack poseStack, MultiBufferSource buffer, int light, int overlay, Direction facing, boolean open) {
-        render(poseStack, buffer, light, overlay, facing, open ? 1.0F : 0.0F, Sheets.CHEST_LOCATION);
-    }
-
-    public void render(PoseStack poseStack, MultiBufferSource buffer, int light, int overlay, Direction facing, boolean open, Material material) {
-        render(poseStack, buffer, light, overlay, facing, open ? 1.0F : 0.0F, material);
-    }
+    static final ResourceLocation CTS_TEXTURE = new ResourceLocation("cts", "textures/entity/chest.png");
 
     public void render(PoseStack poseStack, MultiBufferSource buffer, int light, int overlay, Direction facing, float openness, Material material) {
         renderParts(poseStack, light, overlay, facing, openness, material.buffer(buffer, RenderType::entityCutout));

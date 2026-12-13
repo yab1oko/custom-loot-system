@@ -32,7 +32,12 @@ public class DeleteSavedChestPacket {
                 return;
             }
             SavedChestLibrary library = SavedChestLibrary.get(player.serverLevel());
+            if (library.readFailed()) {
+                RequestChestLibraryPacket.warnIfFailed(player, library);
+                return;
+            }
             if (library.delete(packet.id)) {
+                RequestChestLibraryPacket.warnIfFailed(player, library);
                 ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
                         new SyncChestLibraryPacket(library.entries()));
             }

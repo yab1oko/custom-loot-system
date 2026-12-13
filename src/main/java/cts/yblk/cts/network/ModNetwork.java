@@ -6,7 +6,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 import cts.yblk.cts.Cts;
 
 public class ModNetwork {
-    private static final String PROTOCOL = "23";
+    private static final String PROTOCOL = "26";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(Cts.MODID, "main"),
             () -> PROTOCOL,
@@ -16,6 +16,8 @@ public class ModNetwork {
 
     public static void register() {
         int id = 0;
+        CHANNEL.registerMessage(id++, PlatePreviewPacket.class, PlatePreviewPacket::encode,
+                PlatePreviewPacket::decode, PlatePreviewPacket::handle);
         CHANNEL.registerMessage(id++, UpdateLootPlatePacket.class,
                 UpdateLootPlatePacket::encode,
                 UpdateLootPlatePacket::decode,

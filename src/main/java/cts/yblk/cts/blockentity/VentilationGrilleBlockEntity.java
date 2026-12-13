@@ -33,6 +33,7 @@ public class VentilationGrilleBlockEntity extends BlockEntity implements MenuPro
 
     private int respawnSeconds = DEFAULT_RESPAWN_SECONDS;
     private int cooldownTicks;
+    private long readyAt;
 
     public VentilationGrilleBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.VENTILATION_GRILLE.get(), pos, state);
@@ -52,8 +53,13 @@ public class VentilationGrilleBlockEntity extends BlockEntity implements MenuPro
 
     public void applySettings(int seconds) {
         this.respawnSeconds = Math.max(0, Math.min(MAX_RESPAWN_SECONDS, seconds));
+        if (respawnSeconds == 0) {
+            readyAt = 0;
+            cooldownTicks = 0;
+        }
         if (getBlockState().getValue(VentilationGrilleBlock.BROKEN) && respawnSeconds > 0 && cooldownTicks <= 0) {
             cooldownTicks = respawnSeconds * 20;
+            readyAt = level == null ? 0 : level.getGameTime() + cooldownTicks;
         }
         setChanged();
         syncToClient();
@@ -93,6 +99,7 @@ public class VentilationGrilleBlockEntity extends BlockEntity implements MenuPro
         level.setBlock(worldPosition, state.setValue(VentilationGrilleBlock.BROKEN, true),
                 Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         cooldownTicks = respawnSeconds <= 0 ? 0 : respawnSeconds * 20;
+        readyAt = cooldownTicks > 0 ? level.getGameTime() + cooldownTicks : 0L;
         level.playSound(null, worldPosition, ModSounds.VENT_OPEN.get(), SoundSource.BLOCKS, 1.0F, 1.0F);
         setChanged();
         syncToClient();
@@ -102,6 +109,7 @@ public class VentilationGrilleBlockEntity extends BlockEntity implements MenuPro
     public static void serverTick(Level level, BlockPos pos, BlockState state, VentilationGrilleBlockEntity grille) {
         if (!state.getValue(VentilationGrilleBlock.BROKEN)) {
             if (grille.cooldownTicks != 0) {
+                grille.readyAt = 0;
                 grille.cooldownTicks = 0;
                 grille.setChanged();
             }
@@ -111,14 +119,16 @@ public class VentilationGrilleBlockEntity extends BlockEntity implements MenuPro
             return;
         }
         if (grille.cooldownTicks > 0) {
-            grille.cooldownTicks--;
-            if (grille.cooldownTicks % 20 == 0) {
+            if (grille.readyAt == 0) {
+                grille.readyAt = level.getGameTime() + grille.cooldownTicks;
                 grille.setChanged();
             }
+            grille.cooldownTicks = (int) Math.max(0, grille.readyAt - level.getGameTime());
         }
         if (grille.cooldownTicks <= 0) {
             level.setBlock(pos, state.setValue(VentilationGrilleBlock.BROKEN, false),
                     Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            grille.readyAt = 0;
             grille.cooldownTicks = 0;
             level.playSound(null, pos, ModSounds.VENT_OPEN.get(), SoundSource.BLOCKS, 0.6F, 0.8F);
             grille.setChanged();
@@ -147,6 +157,7 @@ public class VentilationGrilleBlockEntity extends BlockEntity implements MenuPro
         super.saveAdditional(tag);
         tag.putInt("RespawnSeconds", respawnSeconds);
         tag.putInt("Cooldown", cooldownTicks);
+        tag.putLong("ReadyAt", readyAt);
     }
 
     @Override
@@ -154,6 +165,7 @@ public class VentilationGrilleBlockEntity extends BlockEntity implements MenuPro
         super.load(tag);
         respawnSeconds = tag.contains("RespawnSeconds") ? tag.getInt("RespawnSeconds") : DEFAULT_RESPAWN_SECONDS;
         cooldownTicks = tag.getInt("Cooldown");
+        readyAt = tag.getLong("ReadyAt");
     }
 
     @Override

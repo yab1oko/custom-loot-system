@@ -1,5 +1,6 @@
 package cts.yblk.cts.blockentity;
 
+import cts.yblk.cts.menu.StashLayout;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -116,8 +117,13 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         @Override
         protected void onContentsChanged(int slot) {
             if (!filling && level != null && !level.isClientSide) {
-                if (!perPlayerLoot && cooldownTicks <= 0 && respawnSeconds > 0) {
+                if (!perPlayerLoot && !refillPending && cooldownTicks <= 0 && respawnSeconds > 0) {
                     armShared(respawnSeconds * 20);
+                }
+                boolean empty = isEmpty(this);
+                if (lastEmpty != empty) {
+                    lastEmpty = empty;
+                    syncToClient();
                 }
                 if (airdropArmed && getBlockState().getBlock() instanceof cts.yblk.cts.block.AirdropBlock) {
                     if (isEmpty(this)) {
@@ -154,11 +160,11 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
     private boolean perPlayerLoot;
     private RefillMode refillMode = RefillMode.REPLACE;
     private boolean refillPending;
-    private int openMenus;
-    private boolean refillDeferred;
-    private boolean deferredSound;
-    @Nullable
-    private UUID deferredPlayer;
+    private boolean independentChances = true;
+    private boolean generated;
+    private long nextStockCheck = Long.MAX_VALUE;
+    private boolean clientEmpty;
+    private boolean lastEmpty = true;
     private final Map<UUID, PlayerStock> playerStocks = new LinkedHashMap<>();
 
     /** Client-only interpolated lid openness for chest-style renderers (0 closed .. 1 open). */
@@ -274,6 +280,10 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         return template;
     }
 
+    public boolean usesWeights() {
+        return !independentChances;
+    }
+
     public int getChance(int slot) {
         return chances[slot];
     }
@@ -294,7 +304,19 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         return randomEnchant[slot];
     }
 
+    public void importTemplates(ItemStack[] stacks) {
+        for (int i = 0; i < stacks.length; i++) {
+            if (!stacks[i].isEmpty()) setTemplate(i, stacks[i]);
+        }
+        syncToClient();
+    }
+
     public void placeTemplate(int slot, ItemStack stack) {
+        setTemplate(slot, stack);
+        syncToClient();
+    }
+
+    private void setTemplate(int slot, ItemStack stack) {
         if (slot < 0 || slot >= SLOT_COUNT) {
             return;
         }
@@ -305,7 +327,6 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
             randomDamage[slot] = false;
             randomEnchant[slot] = false;
             template.setStackInSlot(slot, ItemStack.EMPTY);
-            syncToClient();
             return;
         }
         boolean damageable = stack.isDamageableItem();
@@ -318,7 +339,6 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         ItemStack visual = stack.copy();
         visual.setCount(1);
         template.setStackInSlot(slot, visual);
-        syncToClient();
     }
 
     public void setEntry(int slot, int min, int max, int chance, boolean randomDurability, boolean randomEnchants, String tag, String pick) {
@@ -344,6 +364,10 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         TagSlipItem.apply(stack, tag, pick);
         template.setStackInSlot(slot, stack);
         syncToClient();
+    }
+
+    public StashLayout layout() {
+        return StashLayout.CHEST;
     }
 
     public ItemStackHandler getContents() {
@@ -400,33 +424,11 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         syncToClient();
     }
 
-    public void onMenuOpened() {
-        if (level != null && !level.isClientSide) {
-            openMenus++;
-        }
-    }
-
-    public void onMenuClosed() {
-        if (level == null || level.isClientSide) {
-            return;
-        }
-        openMenus = Math.max(0, openMenus - 1);
-        if (openMenus == 0 && refillDeferred) {
-            refillDeferred = false;
-            Player player = null;
-            if (deferredPlayer != null && level instanceof ServerLevel server) {
-                player = server.getPlayerByUUID(deferredPlayer);
-            }
-            deferredPlayer = null;
-            boolean sound = deferredSound;
-            if (perPlayerLoot && !airdropArmed) {
-                if (player != null) {
-                    tryStockRefill(playerStock(player.getUUID()), player, sound);
-                }
-            } else {
-                trySharedRefill(player, sound);
-            }
-        }
+    public int cooldownFor(Player player) {
+        if (!isPerPlayerLoot()) return cooldownTicks;
+        PlayerStock stock = playerStock(player.getUUID());
+        if (stock.refillAt <= 0 || level == null) return stock.cooldownTicks;
+        return (int) Math.max(0L, stock.refillAt - level.getGameTime());
     }
 
     private PlayerStock playerStock(UUID id) {
@@ -512,7 +514,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public boolean isContentsEmpty() {
-        return isEmpty(contents);
+        return level != null && level.isClientSide ? clientEmpty : isEmpty(contents);
     }
 
     public String getLootTableId() {
@@ -544,6 +546,8 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
      * </ul>
      */
     public int getEffectiveSearchSeconds() {
+        // A shared block state cannot describe a specific player's remaining inventory.
+        if (isPerPlayerLoot()) return Math.max(1, searchSeconds);
         if (!hasLootAvailable()) {
             return 1;
         }
@@ -559,7 +563,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         if (!isContentsEmpty()) {
             return true;
         }
-        return isConfigured() && cooldownTicks <= 0;
+        return isConfigured() && cooldownTicks <= 0 && (!generated || respawnSeconds > 0);
     }
 
     public int getCooldownTicks() {
@@ -601,6 +605,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
 
     public void applySettings(Mode newMode, String lootTable, int seconds, int openSeconds, boolean toolRequired,
                               boolean perPlayer, RefillMode refill) {
+        int previousSeconds = respawnSeconds;
         this.mode = newMode;
         this.lootTableId = newMode == Mode.LOOT_TABLE ? sanitizeLootTable(lootTable) : this.lootTableId;
         this.respawnSeconds = Math.max(0, Math.min(MAX_RESPAWN_SECONDS, seconds));
@@ -610,8 +615,11 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
             this.perPlayerLoot = perPlayer;
         }
         this.refillMode = refill == null ? RefillMode.REPLACE : refill;
-        if (isEmpty(contents) && cooldownTicks > 0) {
-            armShared(respawnSeconds <= 0 ? 0 : respawnSeconds * 20);
+        if (previousSeconds != respawnSeconds) {
+            if (cooldownTicks > 0) armShared(respawnSeconds * 20);
+            for (PlayerStock stock : playerStocks.values()) {
+                if (stock.cooldownTicks > 0) armStock(stock, respawnSeconds * 20);
+            }
         }
         setChanged();
         syncToClient();
@@ -643,6 +651,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         }
         if (perPlayerLoot && !airdropArmed) {
             PlayerStock stock = playerStock(player.getUUID());
+            catchUpStock(stock);
             if (!stock.touched || (isEmpty(stock.contents) && stock.cooldownTicks <= 0 && respawnSeconds > 0)) {
                 tryStockRefill(stock, player, false);
             }
@@ -665,7 +674,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
             public AbstractContainerMenu createMenu(int id, Inventory inventory, Player openingPlayer) {
                 return new CanStashMenu(id, inventory, CanStashBlockEntity.this);
             }
-        }, worldPosition);
+        }, buf -> buf.writeBlockPos(worldPosition).writeEnum(layout()));
     }
 
     private SoundEvent openSound() {
@@ -761,15 +770,13 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
     public static void serverTick(Level level, BlockPos pos, BlockState state, CanStashBlockEntity stash) {
         if (!stash.perPlayerLoot || stash.airdropArmed) {
             stash.catchUpShared();
-        } else {
-            boolean changed = false;
+        } else if (level.getGameTime() >= stash.nextStockCheck) {
+            stash.nextStockCheck = Long.MAX_VALUE;
             for (PlayerStock stock : stash.playerStocks.values()) {
-                if (stash.catchUpStock(stock)) {
-                    changed = true;
+                stash.catchUpStock(stock);
+                if (stock.refillAt > 0L) {
+                    stash.nextStockCheck = Math.min(stash.nextStockCheck, stock.refillAt);
                 }
-            }
-            if (changed) {
-                stash.syncToClient();
             }
         }
         if (!level.isClientSide && state.is(ModBlocks.AIRDROP.get()) && stash.airdropArmed
@@ -822,6 +829,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         }
         stock.cooldownTicks = ticks;
         stock.refillAt = level.getGameTime() + ticks;
+        nextStockCheck = Math.min(nextStockCheck, stock.refillAt);
     }
 
     /**
@@ -833,6 +841,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         }
         if (cooldownTicks > 0 && refillAt == 0L) {
             refillAt = level.getGameTime() + cooldownTicks;
+            setChanged();
         }
         if (refillAt > 0L && level.getGameTime() >= refillAt) {
             cooldownTicks = 0;
@@ -842,54 +851,31 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
             return;
         }
         if (refillAt > 0L) {
-            int left = (int) Math.min(Integer.MAX_VALUE, refillAt - level.getGameTime());
-            if (left != cooldownTicks) {
-                cooldownTicks = left;
-                if (cooldownTicks % 20 == 0) {
-                    setChanged();
-                }
-            }
+            cooldownTicks = (int) Math.min(Integer.MAX_VALUE, refillAt - level.getGameTime());
         } else if (refillPending && isEmpty(contents)) {
             trySharedRefill(null, true);
             syncToClient();
         }
     }
 
-    private boolean catchUpStock(PlayerStock stock) {
-        if (level == null) {
-            return false;
-        }
+    private void catchUpStock(PlayerStock stock) {
+        if (level == null) return;
         if (stock.cooldownTicks > 0 && stock.refillAt == 0L) {
-            stock.refillAt = level.getGameTime() + stock.cooldownTicks;
+            armStock(stock, stock.cooldownTicks);
+            setChanged();
         }
-        if (stock.refillAt > 0L && level.getGameTime() >= stock.refillAt) {
-            stock.cooldownTicks = 0;
-            stock.refillAt = 0L;
+        if ((stock.refillAt > 0L && level.getGameTime() >= stock.refillAt)
+                || (stock.refillPending && isEmpty(stock.contents))) {
+            armStock(stock, 0);
             tryStockRefill(stock, null, true);
-            return true;
         }
-        if (stock.refillAt > 0L) {
-            int left = (int) Math.min(Integer.MAX_VALUE, stock.refillAt - level.getGameTime());
-            if (left != stock.cooldownTicks) {
-                stock.cooldownTicks = left;
-                if (stock.cooldownTicks % 20 == 0) {
-                    setChanged();
-                }
-            }
-            return false;
-        }
-        if (stock.refillPending && isEmpty(stock.contents)) {
-            tryStockRefill(stock, null, true);
-            return true;
-        }
-        return false;
     }
 
     private void refillIfReady(Player opener) {
         if (airdropArmed || perPlayerLoot) {
             return;
         }
-        if (!isConfigured() || cooldownTicks > 0 || respawnSeconds <= 0 || !isEmpty(contents)) {
+        if (!isConfigured() || cooldownTicks > 0 || (generated && respawnSeconds <= 0) || !isEmpty(contents)) {
             return;
         }
         trySharedRefill(opener, false);
@@ -908,7 +894,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         generateInto(contents, opener, sound, true);
         armShared(0);
         refillPending = false;
-        if (mode == Mode.ITEMS && isEmpty(contents) && hasTemplateItems() && respawnSeconds > 0) {
+        if (isEmpty(contents) && respawnSeconds > 0) {
             armShared(respawnSeconds * 20);
         }
     }
@@ -927,7 +913,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         armStock(stock, 0);
         stock.refillPending = false;
         stock.touched = true;
-        if (mode == Mode.ITEMS && isEmpty(stock.contents) && hasTemplateItems() && respawnSeconds > 0) {
+        if (isEmpty(stock.contents) && respawnSeconds > 0) {
             armStock(stock, respawnSeconds * 20);
         }
     }
@@ -947,6 +933,8 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
             filling = false;
         }
         if (sharedAppearance) {
+            generated = true;
+            lastEmpty = isEmpty(contents);
             refreshAppearance();
         }
         if (sound) {
@@ -970,17 +958,22 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         if (level == null) {
             return;
         }
-        List<Integer> chosen = SpawnChance.pickGroup(level.random, SLOT_COUNT, index -> !template.getStackInSlot(index).isEmpty(), index -> chances[index]);
+        List<Integer> chosen = independentChances
+                ? SpawnChance.pickIndependent(level.random, SLOT_COUNT, i -> !template.getStackInSlot(i).isEmpty(),
+                        i -> TagSlipItem.isSlip(template.getStackInSlot(i)) ? 100 : chances[i])
+                : SpawnChance.pickGroup(level.random, SLOT_COUNT, i -> !template.getStackInSlot(i).isEmpty(), i -> chances[i]);
         if (chosen.isEmpty()) {
             return;
         }
         List<Integer> slots = new ArrayList<>();
-        for (int i = 0; i < SLOT_COUNT; i++) {
+        for (int i = 0; i < layout().slots; i++) {
             slots.add(i);
         }
         shuffle(slots);
         int cursor = 0;
+        int remaining = chosen.size();
         for (int templateSlot : chosen) {
+            remaining--;
             int room = slots.size() - cursor;
             if (room <= 0) {
                 break;
@@ -1001,11 +994,15 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
                         continue;
                     }
                     int total = SpawnChance.rollCount(level.random, countMin[templateSlot], countMax[templateSlot]);
-                    one.setCount(total);
-                    if (randomEnchant[templateSlot]) {
-                        SpawnChance.applyRandomEnchantment(one, level.random);
+                    while (total > 0 && cursor < slots.size()) {
+                        ItemStack part = one.copy();
+                        part.setCount(Math.min(total, Math.max(1, part.getMaxStackSize())));
+                        total -= part.getCount();
+                        if (randomEnchant[templateSlot]) {
+                            SpawnChance.applyRandomEnchantment(part, level.random);
+                        }
+                        dest.setStackInSlot(slots.get(cursor++), part);
                     }
-                    dest.setStackInSlot(slots.get(cursor++), one);
                 }
                 continue;
             }
@@ -1018,16 +1015,18 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
                 continue;
             }
             int total = SpawnChance.rollCount(level.random, countMin[templateSlot], countMax[templateSlot]);
-            for (int pile : SpawnChance.splitCount(level.random, total, room)) {
-                if (cursor >= slots.size()) {
-                    break;
+            // Reserve room for later entries before splitting a stack for visual variety.
+            int piles = independentChances ? Math.max(1, room - remaining) : room;
+            for (int pile : SpawnChance.splitCount(level.random, total, piles)) {
+                while (pile > 0 && cursor < slots.size()) {
+                    ItemStack stack = concrete.copy();
+                    stack.setCount(Math.min(pile, Math.max(1, stack.getMaxStackSize())));
+                    pile -= stack.getCount();
+                    if (randomEnchant[templateSlot]) {
+                        SpawnChance.applyRandomEnchantment(stack, level.random);
+                    }
+                    dest.setStackInSlot(slots.get(cursor++), stack);
                 }
-                ItemStack stack = concrete.copy();
-                stack.setCount(pile);
-                if (randomEnchant[templateSlot]) {
-                    SpawnChance.applyRandomEnchantment(stack, level.random);
-                }
-                dest.setStackInSlot(slots.get(cursor++), stack);
             }
         }
     }
@@ -1069,7 +1068,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
             }
         }
         List<Integer> slots = new ArrayList<>();
-        for (int i = 0; i < SLOT_COUNT; i++) {
+        for (int i = 0; i < layout().slots; i++) {
             slots.add(i);
         }
         shuffle(slots);
@@ -1138,6 +1137,12 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
     @Override
     public void saveToItem(ItemStack stack) {
         CompoundTag tag = new CompoundTag();
+        writeSettings(tag);
+        BlockItem.setBlockEntityData(stack, getType(), tag);
+    }
+
+    private void writeSettings(CompoundTag tag) {
+        tag.putBoolean("IndependentChances", independentChances);
         tag.put("Template", template.serializeNBT());
         tag.putIntArray("Chances", chances);
         tag.putIntArray("CountMin", countMin);
@@ -1152,28 +1157,15 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         tag.putBoolean("PerPlayer", perPlayerLoot);
         tag.putString("RefillMode", refillMode.name());
         tag.put("Tools", tools.serializeNBT());
-        BlockItem.setBlockEntityData(stack, getType(), tag);
     }
 
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
-        tag.put("Template", template.serializeNBT());
-        tag.putIntArray("Chances", chances);
-        tag.putIntArray("CountMin", countMin);
-        tag.putIntArray("CountMax", countMax);
-        tag.putIntArray("RandomDamage", SpawnChance.flagArray(randomDamage));
-        tag.putIntArray("RandomEnchant", SpawnChance.flagArray(randomEnchant));
+        writeSettings(tag);
         tag.put("Contents", contents.serializeNBT());
-        tag.putString("LootTable", lootTableId);
-        tag.putString("Mode", mode.name());
-        tag.putInt("RespawnSeconds", respawnSeconds);
-        tag.putInt("SearchSeconds", searchSeconds);
-        tag.putBoolean("RequiresTool", requiresTool);
-        tag.putBoolean("PerPlayer", perPlayerLoot);
-        tag.putString("RefillMode", refillMode.name());
         tag.putBoolean("RefillPending", refillPending);
-        tag.put("Tools", tools.serializeNBT());
+        tag.putBoolean("Generated", generated);
         tag.putInt("Cooldown", cooldownTicks);
         tag.putLong("RefillAt", refillAt);
         ListTag players = new ListTag();
@@ -1181,7 +1173,9 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
             CompoundTag playerTag = new CompoundTag();
             playerTag.putUUID("Id", entry.getKey());
             playerTag.put("Contents", entry.getValue().contents.serializeNBT());
-            playerTag.putInt("Cooldown", entry.getValue().cooldownTicks);
+            PlayerStock stock = entry.getValue();
+            playerTag.putInt("Cooldown", stock.refillAt > 0 && level != null
+                    ? (int) Math.max(0, stock.refillAt - level.getGameTime()) : stock.cooldownTicks);
             playerTag.putLong("RefillAt", entry.getValue().refillAt);
             playerTag.putBoolean("Pending", entry.getValue().refillPending);
             playerTag.putBoolean("Touched", entry.getValue().touched);
@@ -1197,6 +1191,11 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
+        independentChances = tag.getBoolean("IndependentChances");
+        clientEmpty = tag.getBoolean("Empty");
+        generated = tag.contains("Generated") ? tag.getBoolean("Generated")
+                : tag.contains("Contents") && getBlockState().hasProperty(CanStashBlock.LOOTED)
+                && getBlockState().getValue(CanStashBlock.LOOTED);
         if (tag.contains("Template")) {
             template.deserializeNBT(tag.getCompound("Template"));
         }
@@ -1207,6 +1206,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         if (tag.contains("Contents")) {
             filling = true;
             contents.deserializeNBT(tag.getCompound("Contents"));
+            lastEmpty = isEmpty(contents);
             filling = false;
         }
         lootTableId = tag.getString("LootTable");
@@ -1232,6 +1232,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
             refillMode = RefillMode.REPLACE;
         }
         playerStocks.clear();
+        nextStockCheck = 0;
         if (tag.contains("PlayerLoot", Tag.TAG_LIST)) {
             ListTag players = tag.getList("PlayerLoot", Tag.TAG_COMPOUND);
             for (int i = 0; i < players.size(); i++) {
@@ -1327,7 +1328,15 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
 
     @Override
     public CompoundTag getUpdateTag() {
-        return saveWithoutMetadata();
+        CompoundTag tag = new CompoundTag();
+        writeSettings(tag);
+        tag.putBoolean("Empty", isEmpty(contents));
+        tag.putBoolean("Generated", generated);
+        tag.putInt("Cooldown", cooldownTicks);
+        tag.putLong("RefillAt", refillAt);
+        tag.putBoolean("AirdropArmed", airdropArmed);
+        tag.putInt("AirdropDespawnTicks", airdropDespawnTicks);
+        return tag;
     }
 
     @Override
@@ -1358,7 +1367,9 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
             @Override
             protected void onContentsChanged(int slot) {
                 if (!filling && level != null && !level.isClientSide) {
-                    if (cooldownTicks <= 0 && respawnSeconds > 0 && !isEmpty(this)) {
+                    if (refillPending) {
+                        if (isEmpty(this)) nextStockCheck = 0;
+                    } else if (cooldownTicks <= 0 && respawnSeconds > 0) {
                         armStock(PlayerStock.this, respawnSeconds * 20);
                     }
                 }

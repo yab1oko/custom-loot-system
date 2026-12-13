@@ -46,7 +46,9 @@ public class CtsJeiPlugin implements IModPlugin {
     public void registerRecipes(IRecipeRegistration registration) {
         List<CtsLootRecipe> recipes = new ArrayList<>();
         for (SavedChestLibrary.Entry entry : ChestLibraryClient.entries()) {
-            recipes.add(CtsLootRecipe.from(entry));
+            if (!entry.stash().getBoolean("Summary") || "LOOT_TABLE".equals(entry.stash().getString("Mode"))) {
+                recipes.add(CtsLootRecipe.from(entry));
+            }
         }
         registration.addRecipes(LOOT, recipes);
         registration.addItemStackInfo(new ItemStack(ModItems.CONVERSION_WAND.get()), Component.translatable("jei.cts.conversion_wand"));

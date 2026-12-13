@@ -46,6 +46,11 @@ public class ItemEntryEditor {
     private AbstractSliderButton minSlider;
     private AbstractSliderButton maxSlider;
     private AbstractSliderButton chanceSlider;
+    private boolean weights;
+
+    public void setWeights(boolean weights) {
+        this.weights = weights;
+    }
     private Button durabilityButton;
     private Button enchantButton;
     private Button doneButton;
@@ -137,7 +142,7 @@ public class ItemEntryEditor {
             tagBox = null;
             tagSuggestions = null;
         }
-        chanceSlider = new ChanceSlider(left + 8, row, WIDTH - 16, chance);
+        chanceSlider = new ChanceSlider(left + 8, row, WIDTH - 16, chance, weights);
         row += 22;
         doneButton = ThemedButton.create(Component.translatable("gui.cts.done"), button -> save())
                 .bounds(left + 8, row, WIDTH - 16, 18)
@@ -249,12 +254,12 @@ public class ItemEntryEditor {
     }
 
     public static void drawBadge(GuiGraphics graphics, Font font, int x, int y, int chance, int min, int max,
-                                 boolean damageable, boolean randomDamage, boolean randomEnchant) {
+                                 boolean damageable, boolean randomDamage, boolean randomEnchant, boolean weights) {
         graphics.pose().pushPose();
         graphics.pose().translate(0, 0, 300);
         graphics.pose().scale(0.5F, 0.5F, 1);
         int chanceColor = chance >= 70 ? 0xFF1B7A32 : chance >= 30 ? 0xFFC4A035 : 0xFFA33B3B;
-        chip(graphics, font, x * 2, y * 2, chance + "%", chanceColor, 0xFFFFFFFF);
+        chip(graphics, font, x * 2, y * 2, chance + (weights ? "" : "%"), chanceColor, 0xFFFFFFFF);
         if (randomEnchant) {
             chip(graphics, font, x * 2, y * 2 + 9, Component.translatable("gui.cts.enchant_mark").getString(), 0xCC202020, 0xFFFFFFFF);
         }
@@ -286,6 +291,13 @@ public class ItemEntryEditor {
     public static void drawEntries(GuiGraphics graphics, Font font, int guiLeft, int guiTop, List<Slot> menuSlots, int slots,
                                    IntUnaryOperator chance, IntUnaryOperator min, IntUnaryOperator max, IntPredicate filled,
                                    IntPredicate damageable, IntPredicate randomDamage, IntPredicate randomEnchant) {
+        drawEntries(graphics, font, guiLeft, guiTop, menuSlots, slots, chance, min, max,
+                filled, damageable, randomDamage, randomEnchant, false);
+    }
+
+    public static void drawEntries(GuiGraphics graphics, Font font, int guiLeft, int guiTop, List<Slot> menuSlots, int slots,
+                                   IntUnaryOperator chance, IntUnaryOperator min, IntUnaryOperator max, IntPredicate filled,
+                                   IntPredicate damageable, IntPredicate randomDamage, IntPredicate randomEnchant, boolean weights) {
         for (int i = 0; i < slots; i++) {
             if (!filled.test(i)) {
                 continue;
@@ -298,7 +310,7 @@ public class ItemEntryEditor {
             graphics.pose().translate(0, 0, 300);
             graphics.pose().scale(0.5F, 0.5F, 1);
             int chanceColor = value >= 70 ? 0xFF1B7A32 : value >= 30 ? 0xFFC4A035 : 0xFFA33B3B;
-            chip(graphics, font, x * 2, y * 2, value + "%", chanceColor, 0xFFFFFFFF);
+            chip(graphics, font, x * 2, y * 2, value + (weights ? "" : "%"), chanceColor, 0xFFFFFFFF);
             if (randomEnchant.test(i)) {
                 String enc = Component.translatable("gui.cts.enchant_mark").getString();
                 chip(graphics, font, x * 2, y * 2 + 9, enc, 0xCC202020, 0xFFFFFFFF);
@@ -673,8 +685,11 @@ public class ItemEntryEditor {
     }
 
     private static final class ChanceSlider extends AbstractSliderButton {
-        private ChanceSlider(int x, int y, int width, int chance) {
+        private final boolean weights;
+
+        private ChanceSlider(int x, int y, int width, int chance, boolean weights) {
             super(x, y, width, 18, Component.empty(), Math.max(0, Math.min(100, chance)) / 100.0D);
+            this.weights = weights;
             updateMessage();
         }
 
@@ -684,7 +699,7 @@ public class ItemEntryEditor {
 
         @Override
         protected void updateMessage() {
-            setMessage(Component.literal(chance() + "%"));
+            setMessage(weights ? Component.translatable("gui.cts.weight", chance()) : Component.literal(chance() + "%"));
         }
 
         @Override

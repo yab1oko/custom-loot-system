@@ -15,8 +15,10 @@ public class UpdateLootPlatePacket {
     private final String lootTable;
     private final int respawnSeconds;
     private final boolean perPlayer;
+    private final int sizePercent;
 
-    public UpdateLootPlatePacket(BlockPos pos, LootPlateBlockEntity.Mode mode, String lootTable, int respawnSeconds, boolean perPlayer) {
+    public UpdateLootPlatePacket(BlockPos pos, LootPlateBlockEntity.Mode mode, String lootTable, int respawnSeconds, boolean perPlayer, int sizePercent) {
+        this.sizePercent = sizePercent;
         this.pos = pos;
         this.mode = mode;
         this.lootTable = lootTable;
@@ -30,10 +32,11 @@ public class UpdateLootPlatePacket {
         buf.writeUtf(packet.lootTable, 256);
         buf.writeVarInt(packet.respawnSeconds);
         buf.writeBoolean(packet.perPlayer);
+        buf.writeVarInt(packet.sizePercent);
     }
 
     public static UpdateLootPlatePacket decode(FriendlyByteBuf buf) {
-        return new UpdateLootPlatePacket(buf.readBlockPos(), buf.readEnum(LootPlateBlockEntity.Mode.class), buf.readUtf(256), buf.readVarInt(), buf.readBoolean());
+        return new UpdateLootPlatePacket(buf.readBlockPos(), buf.readEnum(LootPlateBlockEntity.Mode.class), buf.readUtf(256), buf.readVarInt(), buf.readBoolean(), buf.readVarInt());
     }
 
     public static void handle(UpdateLootPlatePacket packet, Supplier<NetworkEvent.Context> contextSupplier) {
@@ -47,7 +50,7 @@ public class UpdateLootPlatePacket {
                 return;
             }
             if (player.level().getBlockEntity(packet.pos) instanceof LootPlateBlockEntity plate) {
-                plate.applySettings(packet.mode, packet.lootTable, packet.respawnSeconds, packet.perPlayer);
+                plate.applySettings(packet.mode, packet.lootTable, packet.respawnSeconds, packet.perPlayer, packet.sizePercent);
             }
         });
         context.setPacketHandled(true);

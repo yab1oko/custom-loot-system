@@ -1,5 +1,38 @@
 # Changelog
 
+## 4.2 — Minecraft 1.20.1 Forge
+
+**Multiplayer** — Update the server and all clients together. Replace any earlier build labeled 4.2 before joining.
+
+### Loot plates
+
+- Oversized items now fit their plate automatically, including TaCZ models on floors and walls.
+- Shift-right-click a plate in Creative mode to adjust its display size. Use **−** and **+** to change the size in 10% steps, from 20% to 300% of the automatic size. Click the percentage to reset to **Auto**.
+- Each plate saves its own size. Existing plates start in **Auto**.
+- Added the `cts:plate_fixed` item tag for modded items that look better with the item frame display transform.
+
+### Containers and resource packs
+
+- When converting a dispenser, dropper, hopper or shulker box, you can now keep its original Survival interface and slot layout. Dispensers and droppers get 9 slots, hoppers get 5 and shulker boxes get 27. Loot generation and shift-click transfers respect those limits.
+- Existing conversions keep the 27-slot CTS layout. New conversions save the original block data so reverting restores the inventory or unopened loot table. Conversion stops safely if more than 27 slots are occupied.
+- Resource packs can now replace the CTS chest texture for both the block and its inventory item at `assets/cts/textures/entity/chest.png`. Use the vanilla single-chest layout at 64×64 or a multiple of that resolution.
+- Removed four unused GUI theme textures.
+
+### Loot and fixes
+
+- New loot templates roll each entry’s chance independently. A plate displays one of the successful rolls. Existing templates keep their original relative weights.
+- Fixed repeated claims on one-time plates, instant refills in personal containers and missing initial loot in shared one-time containers.
+- Personal loot previews now match the item each player receives. Generated stacks respect item stack limits.
+- Fixed long timers, per-player cooldowns and searches that stayed active after dimension changes or server shutdown.
+- The Chest Library now keeps a backup when saving.
+
+### Performance
+
+- Reduced nearby entity scans, refill checks and repeated barricade shape calculations.
+- Resource blocks and entity plates now track deadlines using world time.
+- Reduced network traffic by keeping personal loot out of chunk updates and loading full Chest Library templates only when selected.
+- Item tags and cached textures now refresh after a resource reload.
+
 ## 4.1 — Minecraft 1.20.1 Forge
 
 Everything since 4.0.

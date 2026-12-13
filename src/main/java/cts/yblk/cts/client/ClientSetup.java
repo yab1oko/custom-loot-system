@@ -23,6 +23,11 @@ import cts.yblk.cts.registry.ModParticles;
 @Mod.EventBusSubscriber(modid = Cts.MODID, bus = Mod.EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public class ClientSetup {
     @SubscribeEvent
+    public static void modelsReloaded(ModelEvent.BakingCompleted event) {
+        MimicChestLooks.clearCaches();
+    }
+
+    @SubscribeEvent
     public static void onClientSetup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
             MenuScreens.register(ModMenus.LOOT_PLATE.get(), LootPlateScreen::new);

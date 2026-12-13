@@ -5,8 +5,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 
-import java.util.ArrayList;
-import java.util.Collections;
+import java.util.TreeSet;
 import java.util.List;
 
 public final class TagIndex {
@@ -15,22 +14,19 @@ public final class TagIndex {
     private TagIndex() {
     }
 
+    static void invalidate() {
+        ids = null;
+    }
+
     public static List<String> ids() {
         if (ids == null || ids.isEmpty()) {
-            List<String> found = new ArrayList<>();
+            var found = new TreeSet<String>();
             for (TagKey<Item> key : BuiltInRegistries.ITEM.getTagNames().toList()) {
                 found.add(key.location().toString());
             }
             for (TagKey<Block> key : BuiltInRegistries.BLOCK.getTagNames().toList()) {
-                String id = key.location().toString();
-                if (!found.contains(id)) {
-                    found.add(id);
-                }
+                found.add(key.location().toString());
             }
-            if (found.isEmpty()) {
-                return List.of();
-            }
-            Collections.sort(found);
             ids = List.copyOf(found);
         }
         return ids;

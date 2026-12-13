@@ -32,6 +32,7 @@ public class BarricadeBlockEntity extends BlockEntity implements MenuProvider {
 
     private int respawnSeconds = DEFAULT_RESPAWN_SECONDS;
     private int cooldownTicks;
+    private long readyAt;
 
     public BarricadeBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.BARRICADE.get(), pos, state);
@@ -55,8 +56,13 @@ public class BarricadeBlockEntity extends BlockEntity implements MenuProvider {
 
     public void applySettings(int seconds) {
         this.respawnSeconds = Math.max(0, Math.min(MAX_RESPAWN_SECONDS, seconds));
+        if (respawnSeconds == 0) {
+            readyAt = 0;
+            cooldownTicks = 0;
+        }
         if (getBlockState().getValue(BarricadeBlock.BROKEN) && respawnSeconds > 0 && cooldownTicks <= 0) {
             cooldownTicks = respawnSeconds * 20;
+            readyAt = level == null ? 0 : level.getGameTime() + cooldownTicks;
         }
         setChanged();
         syncToClient();
@@ -94,6 +100,7 @@ public class BarricadeBlockEntity extends BlockEntity implements MenuProvider {
         level.setBlock(worldPosition, state.setValue(BarricadeBlock.BROKEN, true),
                 Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         cooldownTicks = respawnSeconds <= 0 ? 0 : respawnSeconds * 20;
+        readyAt = cooldownTicks > 0 ? level.getGameTime() + cooldownTicks : 0L;
         level.playSound(null, worldPosition, SoundEvents.ZOMBIE_BREAK_WOODEN_DOOR, SoundSource.BLOCKS, 1.0F, 1.0F);
         setChanged();
         syncToClient();
@@ -103,6 +110,7 @@ public class BarricadeBlockEntity extends BlockEntity implements MenuProvider {
     public static void serverTick(Level level, BlockPos pos, BlockState state, BarricadeBlockEntity barricade) {
         if (!state.getValue(BarricadeBlock.BROKEN)) {
             if (barricade.cooldownTicks != 0) {
+                barricade.readyAt = 0;
                 barricade.cooldownTicks = 0;
                 barricade.setChanged();
             }
@@ -112,15 +120,17 @@ public class BarricadeBlockEntity extends BlockEntity implements MenuProvider {
             return;
         }
         if (barricade.cooldownTicks > 0) {
-            barricade.cooldownTicks--;
-            if (barricade.cooldownTicks % 20 == 0) {
+            if (barricade.readyAt == 0) {
+                barricade.readyAt = level.getGameTime() + barricade.cooldownTicks;
                 barricade.setChanged();
             }
+            barricade.cooldownTicks = (int) Math.max(0, barricade.readyAt - level.getGameTime());
         }
         if (barricade.cooldownTicks <= 0) {
             // Keep facing / variant / spin — only clear broken.
             level.setBlock(pos, state.setValue(BarricadeBlock.BROKEN, false),
                     Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            barricade.readyAt = 0;
             barricade.cooldownTicks = 0;
             level.playSound(null, pos, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.8F, 1.0F);
             barricade.setChanged();
@@ -149,6 +159,7 @@ public class BarricadeBlockEntity extends BlockEntity implements MenuProvider {
         super.saveAdditional(tag);
         tag.putInt("RespawnSeconds", respawnSeconds);
         tag.putInt("Cooldown", cooldownTicks);
+        tag.putLong("ReadyAt", readyAt);
     }
 
     @Override
@@ -156,6 +167,7 @@ public class BarricadeBlockEntity extends BlockEntity implements MenuProvider {
         super.load(tag);
         respawnSeconds = tag.contains("RespawnSeconds") ? tag.getInt("RespawnSeconds") : DEFAULT_RESPAWN_SECONDS;
         cooldownTicks = tag.getInt("Cooldown");
+        readyAt = tag.getLong("ReadyAt");
     }
 
     @Override

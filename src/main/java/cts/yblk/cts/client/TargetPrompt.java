@@ -84,7 +84,7 @@ public class TargetPrompt {
             Component status = null;
             boolean fullyEmpty = false;
             if (state.hasProperty(CanStashBlock.LOOTED) && state.getValue(CanStashBlock.LOOTED)
-                    && stashEntity != null) {
+                    && stashEntity != null && !stashEntity.isPerPlayerLoot()) {
                 fullyEmpty = stashEntity.isContentsEmpty();
                 status = Component.translatable(fullyEmpty ? "gui.cts.empty" : "gui.cts.almost_empty");
             }

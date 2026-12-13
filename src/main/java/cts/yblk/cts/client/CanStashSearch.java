@@ -40,6 +40,21 @@ public class CanStashSearch {
     private static boolean animActive;
 
     @SubscribeEvent
+    public static void tagsUpdated(net.minecraftforge.event.TagsUpdatedEvent event) {
+        Minecraft.getInstance().execute(TagIndex::invalidate);
+    }
+
+    @SubscribeEvent
+    public static void logout(net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        MimicChestLooks.clearCaches();
+        TagIndex.invalidate();
+        target = null;
+        ticks = 0;
+        animActive = false;
+        stopSearchingSound();
+    }
+
+    @SubscribeEvent
     public static void tick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) {
             return;
@@ -70,6 +85,7 @@ public class CanStashSearch {
             duration = durationTicks(minecraft, pos);
             startSearchingSound(minecraft, pos);
             beginRummage(minecraft, pos);
+            return;
         }
         if (animActive && SearchAnimation.isAvailable() && minecraft.options.getCameraType().isFirstPerson()) {
             minecraft.player.yBodyRot = minecraft.player.getYRot();
@@ -102,7 +118,8 @@ public class CanStashSearch {
             if (ticks >= duration) {
                 stopSearchingSound();
                 ModNetwork.CHANNEL.sendToServer(new OpenCanStashPacket(target));
-                endRummage(minecraft);
+                // Let the server accept a retry before ending the session under lag.
+                SearchAnimation.stop(minecraft.player);
             }
             return;
         }

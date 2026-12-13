@@ -34,6 +34,6 @@ public class ChestItemRenderer extends BlockEntityWithoutLevelRenderer {
 
     @Override
     public void renderByItem(ItemStack stack, ItemDisplayContext context, PoseStack poseStack, MultiBufferSource buffer, int light, int overlay) {
-        chest.render(poseStack, buffer, light, overlay, Direction.SOUTH);
+        chest.render(poseStack, buffer, light, overlay, Direction.SOUTH, 0.0F, ChestModelRenderer.CTS_TEXTURE);
     }
 }

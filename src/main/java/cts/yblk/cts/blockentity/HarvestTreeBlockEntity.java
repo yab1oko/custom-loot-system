@@ -44,6 +44,7 @@ public class HarvestTreeBlockEntity extends BlockEntity implements MenuProvider 
 
     private int respawnSeconds = DEFAULT_RESPAWN_SECONDS;
     private int cooldownTicks;
+    private long readyAt;
     private HarvestTreeStructure.Size treeSize = HarvestTreeStructure.Size.MEDIUM;
 
     public HarvestTreeBlockEntity(BlockPos pos, BlockState state) {
@@ -73,8 +74,13 @@ public class HarvestTreeBlockEntity extends BlockEntity implements MenuProvider 
 
     public void applySettings(int seconds) {
         this.respawnSeconds = Math.max(0, Math.min(MAX_RESPAWN_SECONDS, seconds));
+        if (respawnSeconds == 0) {
+            readyAt = 0;
+            cooldownTicks = 0;
+        }
         if (getBlockState().getValue(HarvestTreeBlock.BROKEN) && respawnSeconds > 0 && cooldownTicks <= 0) {
             cooldownTicks = respawnSeconds * 20;
+            readyAt = level == null ? 0 : level.getGameTime() + cooldownTicks;
         }
         setChanged();
         syncToClient();
@@ -118,6 +124,7 @@ public class HarvestTreeBlockEntity extends BlockEntity implements MenuProvider 
         level.setBlock(worldPosition, state.setValue(HarvestTreeBlock.BROKEN, true),
                 Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
         cooldownTicks = respawnSeconds <= 0 ? 0 : respawnSeconds * 20;
+        readyAt = cooldownTicks > 0 ? level.getGameTime() + cooldownTicks : 0L;
         dropLoot(level, worldPosition, treeSize);
         level.playSound(null, worldPosition, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 1.0F, 1.0F);
         setChanged();
@@ -158,6 +165,7 @@ public class HarvestTreeBlockEntity extends BlockEntity implements MenuProvider 
     public static void serverTick(Level level, BlockPos pos, BlockState state, HarvestTreeBlockEntity tree) {
         if (!state.getValue(HarvestTreeBlock.BROKEN)) {
             if (tree.cooldownTicks != 0) {
+                tree.readyAt = 0;
                 tree.cooldownTicks = 0;
                 tree.setChanged();
             }
@@ -167,10 +175,11 @@ public class HarvestTreeBlockEntity extends BlockEntity implements MenuProvider 
             return;
         }
         if (tree.cooldownTicks > 0) {
-            tree.cooldownTicks--;
-            if (tree.cooldownTicks % 20 == 0) {
+            if (tree.readyAt == 0) {
+                tree.readyAt = level.getGameTime() + tree.cooldownTicks;
                 tree.setChanged();
             }
+            tree.cooldownTicks = (int) Math.max(0, tree.readyAt - level.getGameTime());
         }
         if (tree.cooldownTicks <= 0) {
             level.setBlock(pos, state.setValue(HarvestTreeBlock.BROKEN, false),
@@ -181,6 +190,7 @@ public class HarvestTreeBlockEntity extends BlockEntity implements MenuProvider 
             } finally {
                 HarvestTreeTrunkBlock.setClearing(false);
             }
+            tree.readyAt = 0;
             tree.cooldownTicks = 0;
             level.playSound(null, pos, SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 0.8F, 1.0F);
             tree.setChanged();
@@ -211,6 +221,7 @@ public class HarvestTreeBlockEntity extends BlockEntity implements MenuProvider 
         super.saveAdditional(tag);
         tag.putInt("RespawnSeconds", respawnSeconds);
         tag.putInt("Cooldown", cooldownTicks);
+        tag.putLong("ReadyAt", readyAt);
         tag.putString("TreeSize", treeSize.name());
     }
 
@@ -219,6 +230,7 @@ public class HarvestTreeBlockEntity extends BlockEntity implements MenuProvider 
         super.load(tag);
         respawnSeconds = tag.contains("RespawnSeconds") ? tag.getInt("RespawnSeconds") : DEFAULT_RESPAWN_SECONDS;
         cooldownTicks = tag.getInt("Cooldown");
+        readyAt = tag.getLong("ReadyAt");
         if (tag.contains("TreeSize")) {
             try {
                 treeSize = HarvestTreeStructure.Size.valueOf(tag.getString("TreeSize"));

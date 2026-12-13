@@ -168,11 +168,7 @@ public class BarricadeBlock extends BaseEntityBlock {
             int ySteps = wallSteps(wall);
             for (int variant = 0; variant < 3; variant++) {
                 for (int spin = 0; spin < 4; spin++) {
-                    VoxelShape shape = rotateZ90(NORTH_BASE[variant], spin);
-                    for (int i = 0; i < ySteps; i++) {
-                        shape = rotateClockwiseY(shape);
-                    }
-                    byVariant[variant][spin] = shape;
+                    byVariant[variant][spin] = rotate(NORTH_BASE[variant], spin, ySteps);
                 }
             }
             shapes.put(wall, byVariant);
@@ -196,26 +192,29 @@ public class BarricadeBlock extends BaseEntityBlock {
         return wallSteps(wallSide(state)) * 90.0F;
     }
 
-    private static VoxelShape rotateZ90(VoxelShape shape, int steps) {
-        steps &= 3;
-        VoxelShape result = shape;
-        for (int i = 0; i < steps; i++) {
-            VoxelShape[] rotated = {Shapes.empty()};
-            result.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) ->
-                    rotated[0] = Shapes.or(rotated[0],
-                            Shapes.box(1.0D - maxY, minX, minZ, 1.0D - minY, maxX, maxZ)));
-            result = rotated[0];
-        }
-        return result;
-    }
-
-    /** Same as WeaponCase.rotateClockwise: north face → east face. */
-    private static VoxelShape rotateClockwiseY(VoxelShape shape) {
-        VoxelShape[] rotated = {Shapes.empty()};
-        shape.forAllBoxes((minX, minY, minZ, maxX, maxY, maxZ) ->
-                rotated[0] = Shapes.or(rotated[0],
-                        Shapes.box(1.0D - maxZ, minY, minX, 1.0D - minZ, maxY, maxX)));
-        return rotated[0];
+    // Compose both rotations on each box once. Shapes.or would re-optimize the
+    // whole accumulated union for every half-pixel strip of every plank.
+    private static VoxelShape rotate(VoxelShape shape, int spin, int turns) {
+        if (spin == 0 && turns == 0) return shape;
+        VoxelShape[] result = {Shapes.empty()};
+        shape.forAllBoxes((x0, y0, z0, x1, y1, z1) -> {
+            for (int i = 0; i < spin; i++) {
+                double oldX0 = x0, oldX1 = x1;
+                x0 = 1 - y1;
+                x1 = 1 - y0;
+                y0 = oldX0;
+                y1 = oldX1;
+            }
+            for (int i = 0; i < turns; i++) {
+                double oldX0 = x0, oldX1 = x1;
+                x0 = 1 - z1;
+                x1 = 1 - z0;
+                z0 = oldX0;
+                z1 = oldX1;
+            }
+            result[0] = Shapes.joinUnoptimized(result[0], Shapes.box(x0, y0, z0, x1, y1, z1), BooleanOp.OR);
+        });
+        return result[0].optimize();
     }
 
     // North-authored planks (match barricade_1/2/3.json, Z ≈ 0–2).
@@ -257,20 +256,18 @@ public class BarricadeBlock extends BaseEntityBlock {
         VoxelShape shape = Shapes.empty();
         double z0 = Math.floor(minZ / step) * step;
         double z1 = Math.ceil(maxZ / step) * step;
-        for (double z = z0; z < z1; z += step) {
-            for (double x = -4.0D; x < 20.0D; x += step) {
-                Double runStart = null;
-                for (double y = -3.0D; y <= 23.0D; y += step) {
-                    boolean inside = y < 23.0D && containsRotated(
-                            x + step * 0.5D, y + step * 0.5D,
-                            minX, maxX, minY, maxY, originX, originY, cos, sin);
-                    if (inside && runStart == null) {
-                        runStart = y;
-                    } else if (!inside && runStart != null) {
-                        shape = Shapes.joinUnoptimized(shape,
-                                Block.box(x, runStart, z, x + step, y, z + step), BooleanOp.OR);
-                        runStart = null;
-                    }
+        for (double x = -4.0D; x < 20.0D; x += step) {
+            Double runStart = null;
+            for (double y = -3.0D; y <= 23.0D; y += step) {
+                boolean inside = y < 23.0D && containsRotated(
+                        x + step * 0.5D, y + step * 0.5D,
+                        minX, maxX, minY, maxY, originX, originY, cos, sin);
+                if (inside && runStart == null) {
+                    runStart = y;
+                } else if (!inside && runStart != null) {
+                    shape = Shapes.joinUnoptimized(shape,
+                            Block.box(x, runStart, z0, x + step, y, z1), BooleanOp.OR);
+                    runStart = null;
                 }
             }
         }

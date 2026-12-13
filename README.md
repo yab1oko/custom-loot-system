@@ -19,6 +19,8 @@ CTS is a mapmaking and adventure tool for placing loot in the world without stuf
 ### Loot Plate
 An invisible floor or wall plate that shows a single item. Right-click to pick it up; the item respawns after a timer. Fill template slots or point it at a loot table, set chance, stack size, and random durability per entry. Flat items lie on the ground; blocks stay 3D. Configured plates stay hidden until you hold a loot plate.
 
+Oversized models shrink automatically to fit the plate. Shift-right-click in Creative and use **−** or **+** to adjust the size from 20% to 300% of the automatic size. Click the percentage to return to **Auto**. Each plate saves its own setting.
+
 <p align="center">
 <img src="https://media.forgecdn.net/attachments/description/null/description_010650c8-70d7-4d6d-b956-725ee025b158.gif" alt="Loot Plate" width="375">
 </p>
@@ -28,6 +30,22 @@ Props look like junk, storage, or furniture. Hold use to search, then open a che
 
 ### Conversion Wand
 Turns a vanilla container (chest, barrel, hopper, dispenser, dropper, shulker box, and more) into a CTS loot container while keeping its look. Confirm before converting; use the wand again to revert. Double chests are not supported. A loot table already on the chest is kept. Saved items are kept when there is no table. Modded chests in `#cts:chest_like` can be converted too.
+
+Click **GUI • CTS (27 slots)** before confirming to switch to the original screen for dispensers and droppers (3×3), hoppers (5×1), or shulker boxes (9×3). The survival menu uses the corresponding Minecraft texture from the active resource pack. The creative editor still holds 27 possible loot entries. A roll can fill only the visible slots. Existing conversions and unsupported modded screens keep the CTS layout. Conversion does not restore automation or redstone behavior.
+
+New conversions store a snapshot of the original block entity in the world. Reverting restores that snapshot, including the original inventory or unopened loot table. A copied CTS item or a library template carries the configuration only. Old conversions cannot recover data that older versions never saved. Conversion stops when more than 27 occupied slots would need to be imported.
+
+**Loot behavior in 4.2**
+
+New template containers roll each chance separately. The visible inventory limits the result. A loot plate chooses one of the successful entries, so even a successful roll can lose to another entry. Existing containers and plates retain their original weighted selection and show weights without a percent sign. A respawn time of zero means one initial roll with no automatic refill. Personal loot uses a separate claim per player.
+
+Back up the world and `config/cts/chest_library.nbt` before updating. Install the same build on clients and server. The library keeps the previous successful file as `chest_library.nbt.bak`. If reading the library fails, stop the server and check the original and backup before restoring a copy.
+
+**Resource packs and item display**
+
+Override `assets/cts/textures/entity/chest.png` in a resource pack to change both the CTS chest block and its inventory item. Use the single chest UV layout (64×64 or a multiple). Converted chests keep their original appearance.
+
+For items that need frame rendering on loot plates, add their IDs to the item tag `data/cts/tags/items/plate_fixed.json` in a data pack. Use `"replace": false` to keep the optional TaCZ entry.
 
 ### Loot Table Editor
 An in-game book for building chest loot tables and exporting JSON for datapacks and map folders. Entries support chance, stack size, random durability, and random enchantments, plus tag slips with member preview and filters. After exporting to `.minecraft`, run `/exportlt` or `/cts exportlt` in the world to embed them, then `/reload`.

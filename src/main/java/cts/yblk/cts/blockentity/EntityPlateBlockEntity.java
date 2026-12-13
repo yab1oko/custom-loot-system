@@ -52,6 +52,8 @@ public class EntityPlateBlockEntity extends BlockEntity implements MenuProvider 
     private int respawnSeconds = 60;
     private int radius = 4;
     private int cooldownTicks;
+    private long readyAt;
+    private long nextScan;
     private boolean armCooldown;
     private int spawnGraceTicks;
     private final List<UUID> tracked = new ArrayList<>();
@@ -131,8 +133,13 @@ public class EntityPlateBlockEntity extends BlockEntity implements MenuProvider 
             plate.spawnGraceTicks--;
         }
         if (plate.cooldownTicks > 0) {
-            plate.cooldownTicks--;
+            if (plate.readyAt == 0) {
+                plate.readyAt = level.getGameTime() + plate.cooldownTicks;
+                plate.setChanged();
+            }
+            plate.cooldownTicks = (int) Math.max(0, plate.readyAt - level.getGameTime());
             if (plate.cooldownTicks == 0) {
+                plate.readyAt = 0;
                 plate.setChanged();
             }
         }
@@ -147,6 +154,7 @@ public class EntityPlateBlockEntity extends BlockEntity implements MenuProvider 
         if (plate.armCooldown) {
             plate.armCooldown = false;
             plate.cooldownTicks = plate.respawnSeconds * 20;
+            plate.readyAt = plate.cooldownTicks > 0 ? level.getGameTime() + plate.cooldownTicks : 0;
             plate.setChanged();
             if (plate.cooldownTicks > 0) {
                 return;
@@ -178,6 +186,12 @@ public class EntityPlateBlockEntity extends BlockEntity implements MenuProvider 
             }
             blocking = true;
         }
+        // UUID lookups are cheap. Recover lost links periodically and always before spawning.
+        if (blocking || (level.getGameTime() < nextScan && (cooldownTicks > 0 || spawnGraceTicks > 0))) {
+            if (changed) setChanged();
+            return blocking;
+        }
+        nextScan = level.getGameTime() + 20;
         AABB area = new AABB(worldPosition).inflate(RELEASE_DISTANCE);
         for (Entity entity : level.getEntitiesOfClass(Entity.class, area, this::belongsToThisPlate)) {
             if (!stillGuarding(entity) || tracked.contains(entity.getUUID())) {
@@ -255,6 +269,7 @@ public class EntityPlateBlockEntity extends BlockEntity implements MenuProvider 
         } else {
             armCooldown = false;
             cooldownTicks = Math.max(20, respawnSeconds * 20);
+            readyAt = level.getGameTime() + cooldownTicks;
         }
         setChanged();
     }
@@ -365,6 +380,7 @@ public class EntityPlateBlockEntity extends BlockEntity implements MenuProvider 
         tag.putInt("RespawnSeconds", respawnSeconds);
         tag.putInt("Radius", radius);
         tag.putInt("Cooldown", cooldownTicks);
+        tag.putLong("ReadyAt", readyAt);
         tag.putBoolean("ArmCooldown", armCooldown);
         tag.putInt("SpawnGrace", spawnGraceTicks);
         ListTag trackedTag = new ListTag();
@@ -392,6 +408,8 @@ public class EntityPlateBlockEntity extends BlockEntity implements MenuProvider 
         respawnSeconds = tag.contains("RespawnSeconds") ? tag.getInt("RespawnSeconds") : 60;
         radius = tag.contains("Radius") ? tag.getInt("Radius") : 4;
         cooldownTicks = tag.getInt("Cooldown");
+        readyAt = tag.getLong("ReadyAt");
+        nextScan = 0;
         armCooldown = tag.getBoolean("ArmCooldown");
         spawnGraceTicks = tag.getInt("SpawnGrace");
         tracked.clear();

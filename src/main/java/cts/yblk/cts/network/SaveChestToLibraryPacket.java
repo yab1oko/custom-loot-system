@@ -45,9 +45,14 @@ public class SaveChestToLibraryPacket {
                 return;
             }
             SavedChestLibrary library = SavedChestLibrary.get(player.serverLevel());
+            if (library.readFailed()) {
+                RequestChestLibraryPacket.warnIfFailed(player, library);
+                return;
+            }
             SavedChestLibrary.Entry entry = library.addFrom(entity, packet.name);
             ModNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
                     new SyncChestLibraryPacket(library.entries()));
+            if (RequestChestLibraryPacket.warnIfFailed(player, library)) return;
             player.displayClientMessage(Component.translatable("gui.cts.chest_library.saved", entry.name()), true);
         });
         context.setPacketHandled(true);

@@ -1,26 +1,28 @@
 package cts.yblk.cts.client;
 
+import cts.yblk.cts.menu.StashLayout;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Inventory;
 import cts.yblk.cts.menu.CanStashMenu;
 
 public class CanStashScreen extends AbstractContainerScreen<CanStashMenu> {
-    private static final ResourceLocation TEXTURE = new ResourceLocation("textures/gui/container/generic_54.png");
-
     public CanStashScreen(CanStashMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
-        this.imageHeight = 168;
+        this.imageHeight = menu.layout.height;
         this.inventoryLabelY = this.imageHeight - 94;
     }
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-        graphics.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, 71);
-        graphics.blit(TEXTURE, leftPos, topPos + 71, 0, 126, imageWidth, 96);
+        if (menu.layout != StashLayout.CHEST) {
+            graphics.blit(menu.layout.texture, leftPos, topPos, 0, 0, imageWidth, imageHeight);
+            return;
+        }
+        graphics.blit(menu.layout.texture, leftPos, topPos, 0, 0, imageWidth, 71);
+        graphics.blit(menu.layout.texture, leftPos, topPos + 71, 0, 126, imageWidth, 96);
     }
 
     @Override

@@ -28,6 +28,11 @@ public final class AirdropScheduler {
     private AirdropScheduler() {
     }
 
+    @SubscribeEvent
+    public static void stopped(net.minecraftforge.event.server.ServerStoppingEvent event) {
+        PENDING.clear();
+    }
+
     public static void schedule(ServerLevel level, int x1, int z1, int x2, int z2, String lootTable, int delayTicks) {
         PENDING.add(new Pending(level.dimension(), x1, z1, x2, z2, lootTable, delayTicks));
     }

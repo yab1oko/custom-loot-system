@@ -1,5 +1,6 @@
 package cts.yblk.cts.client;
 
+import cts.yblk.cts.menu.StashLayout;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -18,6 +19,7 @@ import cts.yblk.cts.network.ModNetwork;
 
 @OnlyIn(Dist.CLIENT)
 public final class ConvertConfirmScreen extends Screen {
+    private boolean originalGui;
     private final BlockPos pos;
     private final boolean revert;
     private final ItemStack icon;
@@ -45,21 +47,31 @@ public final class ConvertConfirmScreen extends Screen {
     @Override
     protected void init() {
         int cx = this.width / 2;
-        int y = this.height / 2 + 36;
+        int y = this.height / 2 + 44;
+        if (!revert && minecraft.level != null && StashLayout.original(minecraft.level.getBlockState(pos)) != StashLayout.CHEST) {
+            addRenderableWidget(ThemedButton.create(layoutLabel(), button -> {
+                originalGui = !originalGui;
+                button.setMessage(layoutLabel());
+            }).bounds(cx - 102, y - 25, 204, 20).build());
+        }
         addRenderableWidget(ThemedButton.create(Component.translatable("gui.cts.confirm"), button -> {
-            ModNetwork.CHANNEL.sendToServer(new ConvertContainerPacket(pos, revert));
+            ModNetwork.CHANNEL.sendToServer(new ConvertContainerPacket(pos, revert, originalGui));
             onClose();
         }).bounds(cx - 104, y, 100, 20).build());
         addRenderableWidget(ThemedButton.create(Component.translatable("gui.cts.cancel"), button -> onClose())
                 .bounds(cx + 4, y, 100, 20).build());
     }
 
+    private Component layoutLabel() {
+        return Component.translatable(originalGui ? "gui.cts.convert_original" : "gui.cts.convert_standard");
+    }
+
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         int cx = this.width / 2;
-        int top = this.height / 2 - 58;
-        ThemeRenderer.panel(graphics, cx - 120, top, 240, 130);
+        int top = this.height / 2 - 72;
+        ThemeRenderer.panel(graphics, cx - 120, top, 240, 148);
         CtsTheme theme = CtsTheme.current();
         if (!icon.isEmpty()) {
             graphics.renderItem(icon, cx - 8, top + 10);

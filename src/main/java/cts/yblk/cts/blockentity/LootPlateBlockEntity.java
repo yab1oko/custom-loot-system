@@ -9,6 +9,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import cts.yblk.cts.network.ModNetwork;
+import cts.yblk.cts.network.PlatePreviewPacket;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.MenuProvider;
@@ -68,6 +71,7 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
                 randomEnchant[slot] = false;
             }
             if (level != null && !level.isClientSide) {
+                previews.clear();
                 spawnIfNeeded();
                 updateConfiguredState();
             }
@@ -83,8 +87,16 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
     private int cooldownTicks;
     /** Absolute server game time when the plate refills. 0 = not armed. */
     private long refillAt;
+    public static final int AUTO_SIZE = 100;
+    public static final int MIN_SIZE = 20;
+    public static final int MAX_SIZE = 300;
+    private int sizePercent = AUTO_SIZE;
     private float spin;
     private boolean perPlayerLoot;
+    private boolean independentChances = true;
+    private final Map<UUID, ItemStack> previews = new LinkedHashMap<>();
+    private long nextPreview;
+    private long nextExpiry = Long.MAX_VALUE;
     private final Map<UUID, Integer> playerCooldown = new LinkedHashMap<>();
     private final Map<UUID, Long> playerReadyAt = new LinkedHashMap<>();
 
@@ -95,6 +107,10 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
 
     public ItemStackHandler getTemplate() {
         return template;
+    }
+
+    public boolean usesWeights() {
+        return !independentChances;
     }
 
     public int getChance(int slot) {
@@ -167,6 +183,10 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public ItemStack getDisplayedItem() {
+        if (perPlayerLoot && level != null && level.isClientSide && level.getGameTime() >= nextPreview && isConfigured()) {
+            nextPreview = level.getGameTime() + 40;
+            ModNetwork.CHANNEL.sendToServer(new PlatePreviewPacket(worldPosition));
+        }
         return displayedItem;
     }
 
@@ -184,6 +204,14 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
 
     public int getRespawnSeconds() {
         return respawnSeconds;
+    }
+
+    public int getSizePercent() {
+        return sizePercent;
+    }
+
+    private static int clampSize(int percent) {
+        return Math.max(MIN_SIZE, Math.min(MAX_SIZE, percent));
     }
 
     public float getSpin() {
@@ -212,10 +240,16 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public void applySettings(Mode newMode, String lootTable, int seconds, boolean perPlayer) {
+        applySettings(newMode, lootTable, seconds, perPlayer, sizePercent);
+    }
+
+    public void applySettings(Mode newMode, String lootTable, int seconds, boolean perPlayer, int percent) {
+        this.sizePercent = clampSize(percent);
         this.mode = newMode;
         this.lootTableId = newMode == Mode.LOOT_TABLE ? sanitizeLootTable(lootTable) : this.lootTableId;
         this.respawnSeconds = Math.max(0, Math.min(MAX_RESPAWN_SECONDS, seconds));
         this.perPlayerLoot = perPlayer;
+        previews.clear();
         spawnIfNeeded();
         updateConfiguredState();
         setChanged();
@@ -226,7 +260,11 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
         if (level == null || level.isClientSide) {
             return;
         }
-        if (displayedItem.isEmpty() && isConfigured() && cooldownTicks >= 0) {
+        if (perPlayerLoot) {
+            displayedItem = ItemStack.EMPTY;
+            return;
+        }
+        if (displayedItem.isEmpty() && isConfigured() && cooldownTicks == 0) {
             spawnFromSource(null, false);
         } else if (!isConfigured()) {
             displayedItem = ItemStack.EMPTY;
@@ -242,9 +280,21 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
         if (level == null || level.isClientSide) {
             return;
         }
-        if (perPlayerLoot && player != null) {
-            playerCooldown.remove(player.getUUID());
-            playerReadyAt.remove(player.getUUID());
+        if (perPlayerLoot) {
+            if (player instanceof ServerPlayer serverPlayer) {
+                UUID id = player.getUUID();
+                playerCooldown.remove(id);
+                playerReadyAt.remove(id);
+                previews.remove(id);
+                sendPreview(serverPlayer);
+            } else {
+                playerCooldown.clear();
+                playerReadyAt.clear();
+                previews.clear();
+                syncToClient();
+            }
+            setChanged();
+            return;
         }
         cooldownTicks = 0;
         refillAt = 0L;
@@ -252,30 +302,56 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
         syncToClient();
     }
 
+    private ItemStack personalItem(Player player) {
+        UUID id = player.getUUID();
+        if (!isConfigured()) return ItemStack.EMPTY;
+        int wait = playerCooldown.getOrDefault(id, 0);
+        if (wait > 0 && !playerReadyAt.containsKey(id)) {
+            armPlayer(id, wait);
+            setChanged();
+        }
+        if (wait < 0 || (wait > 0 && level.getGameTime() < playerReadyAt.get(id))) {
+            return ItemStack.EMPTY;
+        }
+        if (wait > 0) {
+            playerCooldown.remove(id);
+            playerReadyAt.remove(id);
+        }
+        ItemStack item = previews.get(id);
+        if (item == null) {
+            item = rollLoot(player);
+            if (item.isEmpty()) {
+                armPlayer(id, respawnSeconds <= 0 ? -1 : respawnSeconds * 20);
+            } else {
+                previews.put(id, item);
+            }
+            setChanged();
+        }
+        return item;
+    }
+
+    public void sendPreview(ServerPlayer player) {
+        ItemStack item = personalItem(player);
+        CompoundTag tag = new CompoundTag();
+        tag.put("PersonalItem", item.save(new CompoundTag()));
+        tag.putLong("NextPreview", playerReadyAt.getOrDefault(player.getUUID(), Long.MAX_VALUE));
+        player.connection.send(ClientboundBlockEntityDataPacket.create(this, ignored -> tag));
+    }
+
     public boolean tryPickup(Player player) {
         if (perPlayerLoot) {
-            int waiting = playerCooldown.getOrDefault(player.getUUID(), 0);
-            if (waiting > 0) {
-                return false;
-            }
-            ItemStack rolled = rollLoot(player);
-            if (rolled.isEmpty()) {
-                return false;
-            }
+            ItemStack rolled = personalItem(player);
+            if (rolled.isEmpty()) return false;
+            previews.remove(player.getUUID());
+            armPlayer(player.getUUID(), respawnSeconds <= 0 ? -1 : respawnSeconds * 20);
             cts.yblk.cts.compat.kubejs.CtsKubeBridge.lootRolled(player, worldPosition, false);
             if (!player.getInventory().add(rolled)) {
                 ItemEntity dropped = player.drop(rolled, false);
-                if (dropped != null) {
-                    dropped.setNoPickUpDelay();
-                }
+                if (dropped != null) dropped.setNoPickUpDelay();
             }
-            armPlayer(player.getUUID(), respawnSeconds <= 0 ? -1 : respawnSeconds * 20);
-            if (level != null) {
-                float pitch = (level.getRandom().nextFloat() - level.getRandom().nextFloat()) * 0.7F + 1.0F;
-                level.playSound(null, worldPosition, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.2F, pitch * 2.0F);
-            }
+            level.playSound(null, worldPosition, SoundEvents.ITEM_PICKUP, SoundSource.PLAYERS, 0.2F, 2.0F);
             setChanged();
-            syncToClient();
+            if (player instanceof ServerPlayer serverPlayer) sendPreview(serverPlayer);
             return true;
         }
         if (displayedItem.isEmpty()) {
@@ -325,6 +401,7 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
             playerReadyAt.remove(id);
         } else {
             playerReadyAt.put(id, level.getGameTime() + ticks);
+            nextExpiry = Math.min(nextExpiry, level.getGameTime() + ticks);
         }
     }
 
@@ -334,6 +411,7 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
         }
         if (cooldownTicks > 0 && refillAt == 0L) {
             refillAt = level.getGameTime() + cooldownTicks;
+            setChanged();
         }
         if (refillAt > 0L) {
             long left = refillAt - level.getGameTime();
@@ -342,9 +420,6 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
                 refillAt = 0L;
             } else {
                 cooldownTicks = (int) Math.min(Integer.MAX_VALUE, left);
-                if (cooldownTicks % 20 == 0) {
-                    setChanged();
-                }
                 return;
             }
         }
@@ -356,22 +431,21 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     private void catchUpPlayers() {
-        if (level == null || playerCooldown.isEmpty()) {
-            return;
-        }
+        if (level == null || level.getGameTime() < nextExpiry) return;
         long now = level.getGameTime();
-        for (Map.Entry<UUID, Integer> entry : playerCooldown.entrySet()) {
-            int cooldown = entry.getValue();
-            if (cooldown <= 0) {
-                continue;
+        nextExpiry = Long.MAX_VALUE;
+        var iterator = playerCooldown.entrySet().iterator();
+        while (iterator.hasNext()) {
+            var entry = iterator.next();
+            if (entry.getValue() < 0) continue; // One-shot claim.
+            long ready = playerReadyAt.computeIfAbsent(entry.getKey(), id -> now + entry.getValue());
+            if (ready <= now) {
+                iterator.remove();
+                playerReadyAt.remove(entry.getKey());
+                setChanged();
+            } else {
+                nextExpiry = Math.min(nextExpiry, ready);
             }
-            Long ready = playerReadyAt.get(entry.getKey());
-            if (ready == null) {
-                playerReadyAt.put(entry.getKey(), now + cooldown);
-                continue;
-            }
-            long left = ready - now;
-            entry.setValue(left <= 0L ? 0 : (int) Math.min(Integer.MAX_VALUE, left));
         }
     }
 
@@ -424,7 +498,16 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
         if (level == null) {
             return ItemStack.EMPTY;
         }
-        int slot = SpawnChance.pickWeighted(level.random, SLOT_COUNT, index -> !template.getStackInSlot(index).isEmpty(), index -> chances[index]);
+        int slot;
+        if (independentChances) {
+            var hits = SpawnChance.pickIndependent(level.random, SLOT_COUNT,
+                    i -> !template.getStackInSlot(i).isEmpty(), i -> chances[i]);
+            if (hits.isEmpty()) return ItemStack.EMPTY;
+            slot = hits.get(0);
+        } else {
+            slot = SpawnChance.pickWeighted(level.random, SLOT_COUNT,
+                    i -> !template.getStackInSlot(i).isEmpty(), i -> chances[i]);
+        }
         if (slot < 0) {
             return ItemStack.EMPTY;
         }
@@ -466,6 +549,27 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
     @Override
     protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
+        writeView(tag);
+        ListTag pending = new ListTag();
+        previews.forEach((id, stack) -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putUUID("Id", id);
+            entry.put("Stack", stack.save(new CompoundTag()));
+            pending.add(entry);
+        });
+        tag.put("Previews", pending);
+        writeCooldowns(tag);
+    }
+
+    @Override
+    public void saveToItem(ItemStack stack) {
+        CompoundTag tag = new CompoundTag();
+        writeView(tag);
+        net.minecraft.world.item.BlockItem.setBlockEntityData(stack, getType(), tag);
+    }
+
+    private void writeView(CompoundTag tag) {
+        tag.putBoolean("IndependentChances", independentChances);
         tag.put("Template", template.serializeNBT());
         tag.putIntArray("Chances", chances);
         tag.putIntArray("CountMin", countMin);
@@ -479,13 +583,18 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
         tag.putInt("Cooldown", cooldownTicks);
         tag.putLong("RefillAt", refillAt);
         tag.putFloat("Spin", spin);
+        tag.putInt("SizePercent", sizePercent);
         tag.putBoolean("PerPlayer", perPlayerLoot);
+    }
+
+    private void writeCooldowns(CompoundTag tag) {
         ListTag players = new ListTag();
         for (Map.Entry<UUID, Integer> entry : playerCooldown.entrySet()) {
             CompoundTag playerTag = new CompoundTag();
             playerTag.putUUID("Id", entry.getKey());
-            playerTag.putInt("Cooldown", entry.getValue());
             Long ready = playerReadyAt.get(entry.getKey());
+            playerTag.putInt("Cooldown", ready != null && level != null
+                    ? (int) Math.max(0, ready - level.getGameTime()) : entry.getValue());
             if (ready != null) {
                 playerTag.putLong("ReadyAt", ready);
             }
@@ -497,6 +606,15 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
+        independentChances = tag.getBoolean("IndependentChances");
+        nextPreview = 0;
+        nextExpiry = 0;
+        previews.clear();
+        for (Tag value : tag.getList("Previews", Tag.TAG_COMPOUND)) {
+            CompoundTag entry = (CompoundTag) value;
+            ItemStack item = ItemStack.of(entry.getCompound("Stack"));
+            if (entry.hasUUID("Id") && !item.isEmpty()) previews.put(entry.getUUID("Id"), item);
+        }
         if (tag.contains("Template")) {
             template.deserializeNBT(tag.getCompound("Template"));
         }
@@ -517,6 +635,7 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
         cooldownTicks = tag.getInt("Cooldown");
         refillAt = tag.getLong("RefillAt");
         spin = tag.getFloat("Spin");
+        sizePercent = tag.contains("SizePercent", 99) ? clampSize(tag.getInt("SizePercent")) : AUTO_SIZE;
         perPlayerLoot = tag.getBoolean("PerPlayer");
         playerCooldown.clear();
         playerReadyAt.clear();
@@ -536,7 +655,10 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
 
     @Override
     public CompoundTag getUpdateTag() {
-        return saveWithoutMetadata();
+        CompoundTag tag = new CompoundTag();
+        writeView(tag);
+        if (perPlayerLoot) tag.remove("Displayed");
+        return tag;
     }
 
     @Override
@@ -553,7 +675,12 @@ public class LootPlateBlockEntity extends BlockEntity implements MenuProvider {
     @Override
     public void onDataPacket(Connection net, ClientboundBlockEntityDataPacket pkt) {
         CompoundTag tag = pkt.getTag();
-        if (tag != null) {
+        if (tag != null && tag.contains("PersonalItem")) {
+            if (perPlayerLoot) {
+                displayedItem = ItemStack.of(tag.getCompound("PersonalItem"));
+                nextPreview = tag.getLong("NextPreview");
+            }
+        } else if (tag != null) {
             load(tag);
         }
     }

@@ -136,13 +136,19 @@ public class AirdropCommand {
         BlockPos center = BlockPos.containing(source.getPosition());
         ServerLevel level = source.getLevel();
         int count = 0;
-        Set<BlockPos> done = new HashSet<>();
-        for (BlockPos pos : BlockPos.betweenClosed(center.offset(-clamped, -clamped, -clamped), center.offset(clamped, clamped, clamped))) {
-            BlockEntity entity = level.getBlockEntity(pos);
-            if (entity == null || !done.add(entity.getBlockPos())) {
-                continue;
+        for (int x = (center.getX() - clamped) >> 4; x <= (center.getX() + clamped) >> 4; x++) {
+            for (int z = (center.getZ() - clamped) >> 4; z <= (center.getZ() + clamped) >> 4; z++) {
+                LevelChunk chunk = level.getChunkSource().getChunkNow(x, z);
+                if (chunk == null) continue;
+                for (BlockEntity entity : List.copyOf(chunk.getBlockEntities().values())) {
+                    BlockPos pos = entity.getBlockPos();
+                    if (Math.abs(pos.getX() - center.getX()) <= clamped
+                            && Math.abs(pos.getY() - center.getY()) <= clamped
+                            && Math.abs(pos.getZ() - center.getZ()) <= clamped) {
+                        count += refillEntity(source, entity);
+                    }
+                }
             }
-            count += refillEntity(source, entity);
         }
         int refilled = count;
         source.sendSuccess(() -> Component.translatable("command.cts.refill.nearby", refilled, clamped), true);
@@ -171,7 +177,7 @@ public class AirdropCommand {
                     if (chunk == null) {
                         continue;
                     }
-                    for (BlockEntity entity : chunk.getBlockEntities().values()) {
+                    for (BlockEntity entity : List.copyOf(chunk.getBlockEntities().values())) {
                         count += refillEntity(source, entity);
                     }
                 }

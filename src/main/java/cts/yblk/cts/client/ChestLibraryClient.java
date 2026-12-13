@@ -19,6 +19,7 @@ public final class ChestLibraryClient {
     }
 
     public static void openLibrary() {
+        CACHE.clear();
         ModNetwork.CHANNEL.sendToServer(new RequestChestLibraryPacket());
         Minecraft.getInstance().setScreen(new ChestLibraryScreen());
     }
@@ -27,7 +28,12 @@ public final class ChestLibraryClient {
         Minecraft.getInstance().setScreen(new ChestLibrarySaveScreen(pos, suggestedName));
     }
 
-    public static void applySync(List<SavedChestLibrary.Entry> entries) {
+    public static void applySync(List<SavedChestLibrary.Entry> entries, boolean detail) {
+        if (detail) {
+            var selected = entries.get(0);
+            CACHE.replaceAll(row -> row.id().equals(selected.id()) ? selected : row);
+            return;
+        }
         CACHE.clear();
         CACHE.addAll(entries);
         if (Minecraft.getInstance().screen instanceof ChestLibraryScreen screen) {

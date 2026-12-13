@@ -3,6 +3,7 @@ package cts.yblk.cts.client;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
@@ -34,6 +35,8 @@ public class LootPlateScreen extends AbstractContainerScreen<LootPlateMenu> {
     private EditBox respawnBox;
     private LootPlateBlockEntity.Mode mode;
     private boolean perPlayer;
+    private int sizePercent;
+    private Button smaller, sizeButton, larger;
     private boolean sentOnClose;
     private final ItemEntryEditor editor = new ItemEntryEditor();
     private final LootTableSuggestions lootSuggestions = new LootTableSuggestions();
@@ -88,7 +91,26 @@ public class LootPlateScreen extends AbstractContainerScreen<LootPlateMenu> {
             ModNetwork.CHANNEL.sendToServer(new cts.yblk.cts.network.RefillContainerPacket(plate.getBlockPos()));
         }).bounds(leftPos + 8, topPos + 110 + LootPlateMenu.TOP_EXTRA, 80, 16).build());
 
+        int y = topPos + 110 + LootPlateMenu.TOP_EXTRA;
+        smaller = addRenderableWidget(ThemedButton.create(Component.literal("-"), b -> setSize(sizePercent - 10))
+                .bounds(leftPos + 92, y, 16, 16).build());
+        sizeButton = addRenderableWidget(ThemedButton.create(Component.empty(), b -> setSize(LootPlateBlockEntity.AUTO_SIZE))
+                .bounds(leftPos + 110, y, 40, 16).build());
+        larger = addRenderableWidget(ThemedButton.create(Component.literal("+"), b -> setSize(sizePercent + 10))
+                .bounds(leftPos + 152, y, 16, 16).build());
+        for (Button button : List.of(smaller, sizeButton, larger)) {
+            button.setTooltip(Tooltip.create(Component.translatable("gui.cts.plate_size_hint")));
+        }
+        setSize(plate.getSizePercent());
         updateModeWidgets();
+    }
+
+    private void setSize(int percent) {
+        sizePercent = Math.max(LootPlateBlockEntity.MIN_SIZE, Math.min(LootPlateBlockEntity.MAX_SIZE, percent));
+        smaller.active = sizePercent > LootPlateBlockEntity.MIN_SIZE;
+        larger.active = sizePercent < LootPlateBlockEntity.MAX_SIZE;
+        sizeButton.setMessage(sizePercent == LootPlateBlockEntity.AUTO_SIZE
+                ? Component.translatable("gui.cts.plate_auto") : Component.literal(sizePercent + "%"));
     }
 
     private Component modeLabel() {
@@ -150,7 +172,7 @@ public class LootPlateScreen extends AbstractContainerScreen<LootPlateMenu> {
                 mode,
                 lootTableBox.getValue(),
                 seconds,
-                perPlayer
+                perPlayer, sizePercent
         ));
     }
 
@@ -199,7 +221,7 @@ public class LootPlateScreen extends AbstractContainerScreen<LootPlateMenu> {
                     index -> !menu.getPlate().getTemplate().getStackInSlot(index).isEmpty(),
                     index -> menu.getPlate().getTemplate().getStackInSlot(index).isDamageableItem(),
                     menu.getPlate()::isRandomDamage,
-                    menu.getPlate()::isRandomEnchant);
+                    menu.getPlate()::isRandomEnchant, menu.getPlate().usesWeights());
         }
         if (editor.isOpen()) {
             editor.render(graphics, this.font, mouseX, mouseY);
@@ -291,6 +313,7 @@ public class LootPlateScreen extends AbstractContainerScreen<LootPlateMenu> {
         if (stack.isEmpty()) {
             return;
         }
+        editor.setWeights(menu.getPlate().usesWeights());
         editor.open(slot, menu.getPlate().getCountMin(slot), menu.getPlate().getCountMax(slot), menu.getPlate().getChance(slot),
                 stack.isDamageableItem(), menu.getPlate().isRandomDamage(slot), menu.getPlate().isRandomEnchant(slot),
                 TagSlipItem.isSlip(stack), TagSlipItem.read(stack), TagSlipItem.pickToken(stack), stack, this.font,

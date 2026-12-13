@@ -1,4 +1,6 @@
 {
+  "gui.cts.plate_auto": "Auto",
+  "gui.cts.plate_size_hint": "Item size on the plate. Use − and + to adjust by 10% of the automatic size. Click the percentage to reset.",
   "itemGroup.cts": "Custom Loot System",
   "itemGroup.cts.props": "Props",
   "itemGroup.cts.blocks": "Blocks",
@@ -342,6 +344,11 @@
   "gui.cts.refill.replace": "Refill: replace",
   "gui.cts.refill.when_empty": "Refill: when empty",
   "gui.cts.refill_now": "Refill now",
+  "gui.cts.convert_overflow": "More than 27 occupied slots. Conversion cancelled.",
+  "gui.cts.library_io_error": "Chest library I/O error. Check server logs and the .bak file.",
+  "gui.cts.weight": "Weight %s",
+  "gui.cts.convert_original": "GUI • Original",
+  "gui.cts.convert_standard": "GUI • CTS (27 slots)",
   "gui.cts.convert_keep_short": "Loot table or items are kept.",
   "gui.cts.convert_table_wins": "If both exist, the loot table wins.",
   "gui.cts.convert_revert_short": "CTS loot settings will be lost.",

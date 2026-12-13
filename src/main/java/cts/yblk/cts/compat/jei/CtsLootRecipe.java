@@ -9,6 +9,7 @@ import cts.yblk.cts.library.SavedChestLibrary;
 final class CtsLootRecipe {
     final String name;
     final boolean lootTable;
+    boolean weights;
     final String tableId;
     final ItemStack[] stacks = new ItemStack[CanStashBlockEntity.SLOT_COUNT];
     final int[] chance = new int[CanStashBlockEntity.SLOT_COUNT];
@@ -31,6 +32,7 @@ final class CtsLootRecipe {
         CompoundTag stash = entry.stash();
         boolean table = "LOOT_TABLE".equals(stash.getString("Mode"));
         CtsLootRecipe recipe = new CtsLootRecipe(entry.name(), table, stash.getString("LootTable"));
+        recipe.weights = !stash.getBoolean("IndependentChances");
         if (!table && stash.contains("Template")) {
             ItemStackHandler template = new ItemStackHandler(CanStashBlockEntity.SLOT_COUNT);
             template.deserializeNBT(stash.getCompound("Template"));

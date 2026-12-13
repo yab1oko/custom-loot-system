@@ -262,7 +262,7 @@ public class CanStashConfigScreen extends AbstractContainerScreen<CanStashConfig
                     index -> !menu.getStash().getTemplate().getStackInSlot(index).isEmpty(),
                     index -> menu.getStash().getTemplate().getStackInSlot(index).isDamageableItem(),
                     menu.getStash()::isRandomDamage,
-                    menu.getStash()::isRandomEnchant);
+                    menu.getStash()::isRandomEnchant, menu.getStash().usesWeights());
         }
         if (editor.isOpen()) {
             editor.render(graphics, this.font, mouseX, mouseY);
@@ -354,6 +354,7 @@ public class CanStashConfigScreen extends AbstractContainerScreen<CanStashConfig
         if (stack.isEmpty()) {
             return;
         }
+        editor.setWeights(menu.getStash().usesWeights());
         editor.open(slot, menu.getStash().getCountMin(slot), menu.getStash().getCountMax(slot), menu.getStash().getChance(slot),
                 stack.isDamageableItem(), menu.getStash().isRandomDamage(slot), menu.getStash().isRandomEnchant(slot),
                 TagSlipItem.isSlip(stack), TagSlipItem.read(stack), TagSlipItem.pickToken(stack), stack, this.font,
