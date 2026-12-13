@@ -11,7 +11,7 @@
 CTS is a mapmaking and adventure tool for placing loot in the world without stuffing every corner with vanilla chests. You configure everything in Creative; Survival players just find props, search them, and take what drops. The feel is closer to Tarkov, 7 Days to Die, or Unturned than to a normal Minecraft loot chest.
 
 <p align="center">
-<iframe width="560" height="315" src="https://www.youtube.com/embed/2szhDgz2Yc4" title="CTS overview" frameborder="0" allowfullscreen></iframe>
+<a href="https://www.youtube.com/watch?v=2szhDgz2Yc4"><img src="https://i.ytimg.com/vi/2szhDgz2Yc4/mqdefault.jpg" width="320" alt="CTS overview"><br>▶ Watch CTS overview on YouTube</a>
 </p>
 
 ## 🧩 Features
@@ -69,7 +69,7 @@ A creative catalog of saved containers. Shift-right-click a configured container
 Airdrops send a parachute crate into the world — once in an area, or on a timer around a point. Players get a radio warning, then the crate falls with a parachute and opens as searchable loot. A cargo plane can fly over and drop that same crate (`airdrop.plane`, on by default). The flight lasts as long as the flyover sound. The crate glows, smoke rises from the center, and breaking any part breaks the whole drop. Turn the plane off and the crate still appears in the sky.
 
 <p align="center">
-<iframe width="560" height="315" src="https://www.youtube.com/embed/0rfys6DjqYE" title="CTS airdrops" frameborder="0" allowfullscreen></iframe>
+<a href="https://www.youtube.com/watch?v=0rfys6DjqYE"><img src="https://i.ytimg.com/vi/0rfys6DjqYE/mqdefault.jpg" width="320" alt="CTS airdrops"><br>▶ Watch CTS airdrops on YouTube</a>
 </p>
 
 <p align="center">
