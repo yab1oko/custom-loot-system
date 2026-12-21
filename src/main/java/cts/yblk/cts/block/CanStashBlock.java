@@ -75,6 +75,13 @@ public class CanStashBlock extends BaseEntityBlock {
     }
 
     @Override
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState next, boolean moving) {
+        if (!state.is(next.getBlock()) && level instanceof net.minecraft.server.level.ServerLevel server)
+            cts.yblk.cts.clue.ClueData.get(server).forget(pos);
+        super.onRemove(state, level, pos, next, moving);
+    }
+
+    @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         if (level.isClientSide) {
             return;

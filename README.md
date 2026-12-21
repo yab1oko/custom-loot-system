@@ -101,6 +101,15 @@ Optional **JEI** adds a CTS loot page and lets you drag an item into a container
 <a href="https://discord.gg/tXMBWwSuRp"><img src="https://media.forgecdn.net/attachments/description/1713931/description_c645ea44-90cd-4e8b-9d57-eaeab7081ee4.png" alt="Join Discord" width="560"></a>
 </p>
 
+## Stash notes for custom maps
+
+1. Place a CTS container and configure its loot in Creative. Select the stash editor in the CTS tab or use `/give @s cts:clue_editor`.
+2. Right-click the container. Enter the note title and directions using landmarks on your map. Notes have no coordinates or waypoint. Enter comma-separated mob IDs such as `minecraft:zombie` or `yblk_zombies:infected_zombie`.
+3. Set the horizontal distance from the kill to the container. The default is 500 blocks. Zero allows kills anywhere in that dimension. One eligible site is picked per player kill, then its chance is rolled once (0.4% by default).
+4. Enable the note requirement to check the player's inventory on first opening. A separate CTS tool requirement still applies. Right-click a dropped note to read it. If lost, another copy can drop after 24,000 game ticks.
+5. For rotating locations give each site the same group name, active count, duration in Minecraft days and shared or personal mode. Leave the group empty for a permanent location. An issued note holds its place until the first opening. CTS manages the refill timer. A one-time container stays exhausted after it is emptied.
+6. Distribute the entire world save, including its dimension data. Moving only a structure or region file will not move the saved bindings. Unlink a note with the editor to keep the container and its loot settings.
+
 ## More mods by yab1oko
 - [Cold Weapons](https://www.curseforge.com/minecraft/mc-mods/cold-weapons)
 - [YBLK Fashion](https://www.curseforge.com/minecraft/mc-mods/yblk-fashion)

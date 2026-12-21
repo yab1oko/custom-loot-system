@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.3.0 — Minecraft 1.20.1 Forge and 1.21.1 NeoForge
+
+- WIP – Compatibility with YBLK Zombies.
+- Added map-authored stash notes. Set a title, directions, eligible mob IDs, radius and drop chance in the Creative tab.
+- A note can serve as the key for the first opening. Existing tool, refill and personal loot settings still apply.
+- Group stashes to rotate the active locations. Unopened notes keep their destination active across world saves.
+- Update both client and server for this release.
+
 ## 4.2.1-HOTFIX — Minecraft 1.20.1 Forge
 
 - Fixed a crash when rendering items with an enchantment glint on Loot Plates. This could happen immediately after placing a Tag Slip.

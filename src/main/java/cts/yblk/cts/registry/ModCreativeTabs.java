@@ -50,6 +50,7 @@ public class ModCreativeTabs {
                         output.accept(ModItems.AIRDROP.get());
                         output.accept(ModItems.CONVERSION_WAND.get());
                         output.accept(ModItems.CHEST_LIBRARY.get());
+                        output.accept(ModItems.CLUE_EDITOR.get());
                         for (var dresser : ModItems.DRESSERS) {
                             output.accept(dresser.get());
                         }

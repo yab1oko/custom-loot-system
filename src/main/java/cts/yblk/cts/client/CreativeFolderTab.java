@@ -129,7 +129,8 @@ public class CreativeFolderTab {
         layout.add(new ItemStack(ModItems.TAG_SLIP.get()));
         layout.add(new ItemStack(ModItems.CONVERSION_WAND.get()));
         layout.add(new ItemStack(ModItems.CHEST_LIBRARY.get()));
-        padRow(6);
+        layout.add(new ItemStack(ModItems.CLUE_EDITOR.get()));
+        padRow(7);
         appendFolder(PROPS);
         appendFolder(BLOCKS);
         appendFolder(BREAKABLES);

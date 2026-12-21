@@ -313,6 +313,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
 
     public void placeTemplate(int slot, ItemStack stack) {
         setTemplate(slot, stack);
+        if (level instanceof ServerLevel server) cts.yblk.cts.clue.ClueData.get(server).syncTemplate(this);
         syncToClient();
     }
 
@@ -399,6 +400,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         if (airdropArmed || level == null || level.isClientSide) {
             return;
         }
+        if (level instanceof ServerLevel server) cts.yblk.cts.clue.ClueData.get(server).reset(worldPosition);
         if (perPlayerLoot) {
             if (playerStocks.isEmpty()) {
                 if (actor != null) {
@@ -615,6 +617,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
             this.perPlayerLoot = perPlayer;
         }
         this.refillMode = refill == null ? RefillMode.REPLACE : refill;
+        if (level instanceof ServerLevel server) cts.yblk.cts.clue.ClueData.get(server).syncTemplate(this);
         if (previousSeconds != respawnSeconds) {
             if (cooldownTicks > 0) armShared(respawnSeconds * 20);
             for (PlayerStock stock : playerStocks.values()) {
@@ -646,6 +649,8 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
     }
 
     public void openChest(ServerPlayer player) {
+        var clues = cts.yblk.cts.clue.ClueData.get(player.serverLevel());
+        if (!clues.allows(player, worldPosition)) return;
         if (!player.getAbilities().instabuild && !consumeTool(player)) {
             return;
         }
@@ -658,6 +663,7 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
         } else {
             refillIfReady(player);
         }
+        clues.opened(player, this, isEmpty(contentsFor(player)));
         setLooted(true);
         cts.yblk.cts.compat.kubejs.CtsKubeBridge.opened(player, worldPosition);
         if (level != null) {
@@ -675,6 +681,11 @@ public class CanStashBlockEntity extends BlockEntity implements MenuProvider {
                 return new CanStashMenu(id, inventory, CanStashBlockEntity.this);
             }
         }, buf -> buf.writeBlockPos(worldPosition).writeEnum(layout()));
+    }
+
+    public void finishClue(Player player) {
+        if (!isRemoved() && level instanceof ServerLevel server)
+            cts.yblk.cts.clue.ClueData.get(server).opened(player, this, isEmpty(contentsFor(player)));
     }
 
     private SoundEvent openSound() {

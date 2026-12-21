@@ -103,6 +103,9 @@ public class ModItems {
     public static final RegistryObject<Item> CONVERSION_WAND = ITEMS.register("conversion_wand",
             () -> new ConversionWandItem(new Item.Properties().stacksTo(1)));
 
+    public static final RegistryObject<Item> CLUE_EDITOR = ITEMS.register("clue_editor", cts.yblk.cts.item.ClueEditorItem::new);
+    public static final RegistryObject<Item> CLUE_NOTE = ITEMS.register("clue_note", cts.yblk.cts.item.ClueNoteItem::new);
+
     public static final RegistryObject<Item> CHEST_LIBRARY = ITEMS.register("chest_library",
             () -> new ChestLibraryItem(new Item.Properties().stacksTo(1)));
 

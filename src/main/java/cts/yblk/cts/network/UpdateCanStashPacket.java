@@ -56,6 +56,13 @@ public class UpdateCanStashPacket {
                 return;
             }
             if (player.level().getBlockEntity(packet.pos) instanceof CanStashBlockEntity stash) {
+                var index = cts.yblk.cts.clue.ClueData.get(player.serverLevel());
+                var clue = index.settings(packet.pos);
+                if (clue != null && packet.perPlayer != stash.isPerPlayerLoot()
+                        && !index.bind(packet.pos, clue, packet.perPlayer)) {
+                    player.displayClientMessage(net.minecraft.network.chat.Component.translatable("gui.cts.clue.conflict"), true);
+                    return;
+                }
                 stash.applySettings(packet.mode, packet.lootTable, packet.respawnSeconds, packet.searchSeconds, packet.requiresTool, packet.perPlayer, packet.refillMode);
             }
         });

@@ -78,6 +78,11 @@ public class CanStashMenu extends AbstractContainerMenu {
         throw new IllegalStateException("Can stash missing at " + pos);
     }
 
+    @Override public void removed(Player player) {
+        super.removed(player);
+        stash.finishClue(player);
+    }
+
     public int getCooldownTicks() {
         return timers[0];
     }
